@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- A gap along the envelope flap keeps it readable with a single system tint. -->
+    <path android:fillColor="#FF000000"
+        android:pathData="M29,42V41Q29,34 36,34H41Q45,34 45,38V44Q45,47 48,47H60Q63,47 63,44V38Q63,34 67,34H72Q79,34 79,41V42L56,59Q54,60.6 52,59Z"/>
+    <path android:fillColor="#FF000000"
+        android:pathData="M29,45.8L51,62Q54,64.4 57,62L79,45.8V67Q79,74 72,74H67Q63,74 63,70V65Q63,62.8 61,64L57,67Q54,69 51,67L47,64Q45,62.8 45,65V70Q45,74 41,74H36Q29,74 29,67Z"/>
+</vector>
