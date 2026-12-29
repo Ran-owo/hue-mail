@@ -1,12 +1,19 @@
 # Hue Mail
 
-**面向湖北第二师范学院（HUE）师生的轻量桌面邮件客户端与学术科研工作台。**
+Hue Mail 是面向湖北第二师范学院师生的个人开源邮件客户端，支持 Windows 和 Android。学校与腾讯均未参与发布。
+
+| 平台 | 版本 | 使用与开发 |
+| --- | --- | --- |
+| Windows 10/11 x64 | 1.4.1 | [桌面端源码](src/) · [本地构建](#本地开发与构建) |
+| Android 8.0 及以上 | 2.1 | [下载 APK](https://github.com/Ran-owo/hue-mail/releases/download/v2.1/hmail-2.1.apk) · [使用说明与源码](android/) |
+
+两个客户端分别构建。Android 版支持多账号、离线缓存和新邮件提醒，可以先在登录页预览示例邮件。以下功能和构建说明适用于 Windows 版。
 
 > 专为 `@hue.edu.cn`（腾讯企业邮）与高校科研场景打造：把校园收发邮件、课题投稿文件、常用学术网站、外文邮件/网页翻译收敛到同一个本地优先的 Windows 桌面应用里。
 
 ---
 
-## 核心功能（当前版本 v1.4.1 已实现）
+## Windows 版核心功能
 
 ### 1. 校园邮箱核心体验（原生支持 `@hue.edu.cn`）
 - **开箱即用**：登录页自动为不含 `@` 的学号/工号补全 `@hue.edu.cn`，直连腾讯企业邮（`imap.exmail.qq.com:993` / `smtp.exmail.qq.com:465`），同时兼容其他标准 IMAP/SMTP 邮箱。
@@ -38,7 +45,7 @@ Hue Mail 坚持 **本地优先、最小权限、零第三方邮件中转** 原�
 
 ## 下载与安装（Windows x64）
 
-前往本仓库右侧 **[Releases](../../releases)** 页面下载最新版安装包（提供两种版本）：
+Windows 版目前提供源码。按下方[本地开发与构建](#本地开发与构建)说明运行 `npm run dist`，可在 `release/` 目录生成以下两个版本。
 
 | 版本 | 文件名格式 | 适用人群 |
 | --- | --- | --- |
@@ -87,4 +94,4 @@ npm run dist
 
 ## 开源协议
 
-本项目基于 [MIT License](LICENSE) 开源。
+Windows 和 Android 客户端的原创代码均采用 [MIT 许可证](LICENSE)。使用或分发时请保留版权声明和许可文本。第三方依赖、字体和品牌标识各自适用原有条款。Android 依赖的许可声明见 [Android 说明](android/README.md) 和各 JAR 内的 `META-INF/`。

@@ -1,10 +1,12 @@
 # hmail 2.1 · Android 校园邮箱
 
-[下载 Android 安装包](https://github.com/Ran-owo/hmail/raw/refs/heads/main/downloads/hmail-2.1.apk) · [下载 2.1 源码包](https://github.com/Ran-owo/hmail/raw/refs/heads/main/downloads/hmail-Source-2.1.zip) · [开发交接说明](hmail-Opus-2.1.md)
+[下载 Android 安装包](https://github.com/Ran-owo/hue-mail/releases/download/v2.1/hmail-2.1.apk) · [下载 2.1 源码包](https://github.com/Ran-owo/hue-mail/releases/download/v2.1/hmail-Source-2.1.zip) · [开发交接说明](hmail-Opus-2.1.md)
 
 > 个人开发的校园邮箱客户端，尚未使用真实校园邮箱账号完成联调。可以先在登录页点「预览收件箱」，无需提供登录信息。
 
 面向 Android 8.0 及以上设备的个人客户端。采用 Android 原生界面和 IMAP、SMTP 直连。无网页套壳、转发服务器、广告或统计组件。学校与腾讯均未参与发布。1.0、1.1 和 1.2 同签名版本可以直接更新。
+
+[返回 Hue Mail 主页](../README.md) · [原创代码采用 MIT 许可证](../LICENSE)
 
 ## 使用
 
