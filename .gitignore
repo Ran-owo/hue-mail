@@ -1,6 +1,39 @@
+# Dependencies & build outputs
 node_modules/
 dist/
 release/
 .agent_tmp/
 .testmail/
+
+# Local SQLite databases & attachment caches
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+attachments/
+attachment-cache/
+
+# Sensitive credentials, secrets & logs
+.env
+.env.*
 *.log
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+
+# Cloud sync & OS temp files
+.tmp.drivedownload/
+.tmp.driveupload/
+Thumbs.db
+.DS_Store
+
+# Local handoff snapshots (keep hue-icon-original.png required by intro.css / index.html)
+handoff-assets/*
+!handoff-assets/hue-icon-original.png
+HANDOFF.md
+/*.zip
+/*.exe

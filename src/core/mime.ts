@@ -145,12 +145,19 @@ export function escapeHtml(s: string): string {
 }
 
 export function makeSnippet(plain: string): string {
-  const own = plain
-    .split('\n')
-    .filter((l) => !l.startsWith('>'))
-    .join(' ')
-    .split(/-{2,}\s*(?:原始邮件|Original Message|Original)\s*-{2,}/i)[0]
-  return own.replace(/[\u200b-\u200f\u2060\ufeff\u00ad\u034f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200)
+  let snippet = ''
+  for (const raw of plain.split(/\r\n?|\n/)) {
+    const line = raw.replace(/[\u200b-\u200f\u2060\ufeff\u00ad\u034f]/g, '').replace(/\s+/g, ' ').trim()
+    if (!line || line.startsWith('>')) continue
+    // 保留行边界来识别回复头。Hue Mail 在没有显示名时只写裸地址。
+    if (/^(?:.{0,160}<[^<>\s@]+@[^<>\s@]+>|[^<>\s@]+@[^<>\s@]+) *在.{1,120}?写道 *[:：]/.test(line)
+      || /^On .{1,260} wrote *[:：]/i.test(line)) break
+    const marker = line.search(/-{2,} *(?:原始邮件|转发的邮件|Original Message|Original|Forwarded message) *-{2,}/i)
+    const text = marker === -1 ? line : line.slice(0, marker).trimEnd()
+    if (text) snippet += (snippet ? ' ' : '') + text
+    if (marker !== -1 || snippet.length >= 200) break
+  }
+  return snippet.slice(0, 200)
 }
 
 const prefix = /^\s*(?:re|fw|fwd|aw|回复|答复|转发|回覆|轉寄)\s*(?:\[\d+\])?\s*[:：]\s*/i

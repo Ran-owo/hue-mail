@@ -117,12 +117,12 @@ export function renderMessage(m: Message, opts: { remote: boolean; quotes: boole
     html, body { height: auto !important; min-height: 0 !important; }
     html { overflow-x: auto; overflow-y: hidden; }
     body { margin: 0; padding: ${opts.dark && styled ? '16px' : '1px 0'}; font: 14.5px/1.72 'Noto Sans SC Variable', 'Microsoft YaHei', sans-serif;
-      color: ${dark ? '#e4e8e5' : '#1d2320'}; ${opts.dark && styled ? 'background: #fff;' : ''} overflow-wrap: anywhere; }
-    a { color: ${dark ? '#7cc7b2' : '#1f6d5c'}; }
+      color: ${dark ? '#e8f0ff' : '#172640'}; ${opts.dark && styled ? 'background: #fff;' : ''} overflow-wrap: anywhere; }
+    a { color: ${dark ? '#9ac5ff' : '#205de2'}; }
     img { max-width: 100%; height: auto; }
     table { max-width: 100%; }
     pre { white-space: pre-wrap; }
-    blockquote[type="cite"], .hue-quote blockquote { margin: 8px 0; padding: 0 0 0 14px; border-left: 2px solid ${dark ? '#4a524e' : '#d3dad6'}; color: ${dark ? '#a5aea9' : '#5d6963'}; }`
+    blockquote[type="cite"], .hue-quote blockquote { margin: 8px 0; padding: 0 0 0 14px; border-left: 2px solid ${dark ? '#475c7e' : '#cfdaef'}; color: ${dark ? '#adbfe0' : '#516482'}; }`
   const head = root.querySelector('head')!
   const meta = document.createElement('meta')
   meta.setAttribute('http-equiv', 'Content-Security-Policy')
@@ -143,12 +143,12 @@ export function buildQuote(m: Message, kind: 'reply' | 'forward'): string {
   const inner = root.querySelector('body')!.innerHTML
   if (kind === 'reply') {
     const who = escapeHtml(formatAddress(m.from))
-    return `<div class="hue-quote"><br><div style="color:#7a857f">${who} 在 ${fullDate(m.date)} 写道：</div>`
-      + `<blockquote type="cite" style="margin:8px 0;padding:0 0 0 14px;border-left:2px solid #d3dad6">${inner}</blockquote></div>`
+    return `<div class="hue-quote"><br><div style="color:#697b96">${who} 在 ${fullDate(m.date)} 写道：</div>`
+      + `<blockquote type="cite" style="margin:8px 0;padding:0 0 0 14px;border-left:2px solid #cfdaef">${inner}</blockquote></div>`
   }
   const row = (k: string, v: string) => (v ? `<div>${k}：${escapeHtml(v)}</div>` : '')
-  return `<div class="hue-quote"><br><div style="color:#7a857f">---------- 转发的邮件 ----------</div>`
-    + `<div style="color:#7a857f">${row('发件人', formatAddress(m.from))}${row('时间', fullDate(m.date))}${row('主题', m.subject)}`
+  return `<div class="hue-quote"><br><div style="color:#697b96">---------- 转发的邮件 ----------</div>`
+    + `<div style="color:#697b96">${row('发件人', formatAddress(m.from))}${row('时间', fullDate(m.date))}${row('主题', m.subject)}`
     + `${row('收件人', m.to.map(formatAddress).join('，'))}${row('抄送', m.cc.map(formatAddress).join('，'))}</div><br>${inner}</div>`
 }
 

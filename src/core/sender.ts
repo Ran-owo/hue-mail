@@ -9,7 +9,8 @@ export function createTransport(c: Credentials) {
   return nodemailer.createTransport({
     host: c.smtpHost, port: c.smtpPort, secure: c.smtpSecure,
     requireTLS: !c.smtpSecure && mustEncrypt(c.smtpHost),
-    auth: { user: c.email, pass: c.password }, connectionTimeout: 15_000, greetingTimeout: 15_000,
+    auth: c.accessToken ? { type: 'OAuth2', user: c.email, accessToken: c.accessToken } : { user: c.email, pass: c.password },
+    connectionTimeout: 15_000, greetingTimeout: 15_000,
   })
 }
 
@@ -17,7 +18,7 @@ export interface SenderDeps {
   db: Db
   drafts: Drafts
   account(id: number): Account
-  credentials(id: number): Credentials
+  credentials(id: number): Promise<Credentials>
   sync(id: number): AccountSync | undefined
   emit(e: AppEvent): void
   delay(ms: number): Promise<void>
@@ -30,18 +31,21 @@ export class Sender {
   private readonly d: SenderDeps
   private timer: NodeJS.Timeout | null = null
   private busy: Promise<void> = Promise.resolve()
+  private stopped = false
 
   constructor(deps: SenderDeps) {
     this.d = deps
   }
 
   start(): void {
+    this.stopped = false
     // 上次退出时正在发送：无法确定服务器是否已收下，交给用户决定，避免重复发信
     this.d.db.run("UPDATE outbox SET state = 'failed', error = '上次发送过程被中断，不确定是否已经发出。请先查看“已发送”，再决定是否重发。' WHERE state = 'sending'")
     this.schedule()
   }
 
   stop(): Promise<void> {
+    this.stopped = true
     if (this.timer) clearTimeout(this.timer)
     return this.busy
   }
@@ -87,6 +91,7 @@ export class Sender {
   }
 
   schedule(): void {
+    if (this.stopped) return
     if (this.timer) clearTimeout(this.timer)
     const next = this.d.db.get<{ t: number | null }>("SELECT MIN(send_at) AS t FROM outbox WHERE state = 'pending'")!.t
     if (next === null) return
@@ -109,9 +114,12 @@ export class Sender {
     const messageId = `<${draft.id}.${Date.now()}@${account.email.split('@')[1]}>`
     const startedAt = Date.now()
     let rejected: string[]
+    let copy: Buffer
     try {
       const raw = await drafts.build(draft, account, messageId, false)
-      const transport = createTransport(this.d.credentials(item.accountId))
+      // SMTP 接受后绝不能因再次读取附件失败而把任务遗留在“发送中”。
+      copy = draft.bcc.length ? await drafts.build(draft, account, messageId, true) : raw
+      const transport = createTransport(await this.d.credentials(item.accountId))
       const info = await transport.sendMail({
         envelope: { from: account.email, to: [...draft.to, ...draft.cc, ...draft.bcc].map((a) => a.addr) }, raw,
       }).finally(() => transport.close())
@@ -123,7 +131,6 @@ export class Sender {
       emit({ type: 'changed', accountId: item.accountId })
       return
     }
-    const copy = await drafts.build(draft, account, messageId, true)
     this.discard(draft.id, item.accountId)
     emit({ type: 'sent', outboxId: item.id })
     if (rejected.length) emit({ type: 'send-failed', outboxId: item.id, error: `邮件已发出，但这些地址被拒收：${rejected.join('、')}` })
@@ -136,13 +143,16 @@ export class Sender {
   private async fileSent(accountId: number, messageId: string, draft: Draft, raw: Buffer, startedAt: number): Promise<void> {
     const sync = this.d.sync(accountId)
     const folder = sync?.folders().find((f) => f.role === 'sent')
-    if (!sync || !folder) return
+    if (!sync || !folder) throw new Error('未找到“已发送”文件夹，请检查邮箱的同步设置。')
     await this.d.delay(2500)
     const client = await sync.connection()
     const lock = await client.getMailboxLock(folder.path)
     let saved = false
     try {
-      const total = client.mailbox ? client.mailbox.exists : 0
+      // 复用已选中的邮箱时，服务端代存的邮件可能尚未推送 EXISTS，不能信任旧计数。
+      const status = await client.status(folder.path, { messages: true })
+      if (!status || status.messages === undefined) throw new Error('暂时无法核对服务器是否已保存副本，请稍后同步查看。')
+      const total = status.messages
       if (total) {
         for await (const m of client.fetch(`${Math.max(1, total - 9)}:*`, { envelope: true, internalDate: true })) {
           const env = m.envelope
@@ -159,7 +169,7 @@ export class Sender {
     } finally {
       lock.release()
     }
-    if (!saved) await client.append(folder.path, raw, ['\\Seen'])
+    if (!saved && !await client.append(folder.path, raw, ['\\Seen'])) throw new Error('服务器拒绝保存副本。')
     sync.request()
   }
 

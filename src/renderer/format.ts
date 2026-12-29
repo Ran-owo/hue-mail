@@ -1,3 +1,4 @@
+import { tr, locale } from './i18n.ts'
 import type { Address } from '../shared/types.ts'
 
 const HOUR = 3_600_000
@@ -13,9 +14,10 @@ const daysAgo = (t: number, now: number) => Math.round((startOfDay(now) - startO
 
 export function shortDate(t: number, now = Date.now()): string {
   const d = new Date(t)
+  if (locale !== 'zh') return daysAgo(t, now) === 0 ? clock(t) : d.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
   const n = daysAgo(t, now)
   if (n === 0) return clock(t)
-  if (n === 1) return '昨天'
+  if (n === 1) return tr('昨天')
   if (n > 1 && n < 7) return week[d.getDay()]
   if (d.getFullYear() === new Date(now).getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日`
   return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
@@ -23,24 +25,26 @@ export function shortDate(t: number, now = Date.now()): string {
 
 export function fullDate(t: number, now = Date.now()): string {
   const d = new Date(t)
+  if (locale !== 'zh') return d.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
   const year = d.getFullYear() === new Date(now).getFullYear() ? '' : `${d.getFullYear()}年`
   return `${year}${d.getMonth() + 1}月${d.getDate()}日 ${week[d.getDay()]} ${clock(t)}`
 }
 
 export function futureDate(t: number, now = Date.now()): string {
   const n = -daysAgo(t, now)
-  if (n === 0) return `今天 ${clock(t)}`
-  if (n === 1) return `明天 ${clock(t)}`
+  if (n === 0) return `${tr('今天')} ${clock(t)}`
+  if (n === 1) return `${tr('明天')} ${clock(t)}`
   return fullDate(t, now)
 }
 
 export function dateGroup(t: number, now = Date.now()): string {
   const n = daysAgo(t, now)
-  if (n <= 0) return '今天'
-  if (n === 1) return '昨天'
-  if (n < 7) return '过去 7 天'
+  if (n <= 0) return tr('今天')
+  if (n === 1) return tr('昨天')
+  if (n < 7) return tr('过去 7 天')
   const d = new Date(t)
   const same = d.getFullYear() === new Date(now).getFullYear()
+  if (locale !== 'zh') return d.toLocaleDateString(locale, same ? { month: 'long' } : { year: 'numeric' })
   return same ? `${d.getMonth() + 1}月` : `${d.getFullYear()}年`
 }
 
@@ -85,13 +89,13 @@ export function laterPresets(purpose: 'snooze' | 'send'): Preset[] {
   const out: Preset[] = []
   const toMonday = ((8 - now.getDay()) % 7) || 7
   if (purpose === 'snooze' && now.getHours() < 20) {
-    out.push({ label: '今天晚些时候', at: new Date(now.getTime() + 3 * HOUR).setMinutes(0, 0, 0) })
+    out.push({ label: tr('今天晚些时候'), at: new Date(now.getTime() + 3 * HOUR).setMinutes(0, 0, 0) })
   }
-  out.push({ label: '明天早上', at: at(1, 8) })
-  if (purpose === 'send') out.push({ label: '明天下午', at: at(1, 14) })
+  out.push({ label: tr('明天早上'), at: at(1, 8) })
+  if (purpose === 'send') out.push({ label: tr('明天下午'), at: at(1, 14) })
   const toSaturday = 6 - now.getDay()
-  if (purpose === 'snooze' && toSaturday > 1) out.push({ label: '本周末', at: at(toSaturday, 9) })
-  if (toMonday > 1) out.push({ label: '下周一早上', at: at(toMonday, 8) })
+  if (purpose === 'snooze' && toSaturday > 1) out.push({ label: tr('本周末'), at: at(toSaturday, 9) })
+  if (toMonday > 1) out.push({ label: tr('下周一早上'), at: at(toMonday, 8) })
   return out
 }
 
@@ -101,8 +105,8 @@ export function dayOptions(count: number): Preset[] {
     const d = new Date()
     d.setHours(0, 0, 0, 0)
     d.setDate(d.getDate() + i)
-    const date = `${d.getMonth() + 1}月${d.getDate()}日 ${week[d.getDay()]}`
-    return { label: i === 0 ? '今天' : i === 1 ? '明天' : date, at: d.getTime() }
+    const date = locale !== 'zh' ? d.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' }) : `${d.getMonth() + 1}月${d.getDate()}日 ${week[d.getDay()]}`
+    return { label: i === 0 ? tr('今天') : i === 1 ? tr('明天') : date, at: d.getTime() }
   })
 }
 

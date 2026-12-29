@@ -30,6 +30,20 @@ test('纯文本与摘要', () => {
   assert.equal(unflow('hello \nworld\n\nbye'), 'hello world\n\nbye')
 })
 
+test('摘要在回复头处结束，不带入未加 > 的旧正文', () => {
+  assert.equal(makeSnippet('收到。\r\n  王老师 <teacher@example.invalid> 在 12月2日 周三 9:30 写道：\r\n旧正文'), '收到。')
+  assert.equal(makeSnippet('第一段\n 第二段 \n\u200babc@example.invalid 在昨天 写道:旧内容'), '第一段 第二段')
+  assert.equal(makeSnippet(htmlToText('<p>已完成</p><div>李同学 &lt;li@example.invalid&gt; 在 9:30 写道：</div><blockquote>旧内容</blockquote>')), '已完成')
+  assert.equal(makeSnippet('On Fri, Alex <a@example.invalid> wrote:\nold'), '')
+  assert.equal(makeSnippet('附件见下。\n---------- 转发的邮件 ----------\n旧内容'), '附件见下。')
+})
+
+test('摘要保留正常叙述、内联答复和字数上限', () => {
+  assert.equal(makeSnippet('他在文章中写道：\n  > 引用\n下面是我的回答。'), '他在文章中写道： 下面是我的回答。')
+  assert.equal(makeSnippet('联系 教务处 <office@example.invalid> 在周一提交。'), '联系 教务处 <office@example.invalid> 在周一提交。')
+  assert.equal(makeSnippet('字'.repeat(205)), '字'.repeat(200))
+})
+
 test('正文与附件结构', () => {
   const r = readStructure({
     type: 'multipart/mixed', childNodes: [

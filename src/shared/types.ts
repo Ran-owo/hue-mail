@@ -1,3 +1,5 @@
+import type { ResearchApi } from './research.ts'
+
 export interface Address {
   name: string
   addr: string
@@ -6,6 +8,7 @@ export interface Address {
 export type Role = 'inbox' | 'sent' | 'drafts' | 'junk' | 'trash' | 'archive'
 
 export interface ServerConfig {
+  microsoftClientId?: string
   imapHost: string
   imapPort: number
   imapSecure: boolean
@@ -186,7 +189,7 @@ export interface Template {
 
 export interface Settings {
   theme: 'system' | 'light' | 'dark'
-  accent: 'pine' | 'lake' | 'plum' | 'amber' | 'graphite'
+  accent: 'jade' | 'lake' | 'plum' | 'amber' | 'graphite'
   density: 'comfortable' | 'compact'
   undoSeconds: 0 | 5 | 10 | 20 | 30
   remoteImages: 'ask' | 'always'
@@ -201,7 +204,7 @@ export interface Settings {
 
 export const defaultSettings: Settings = {
   theme: 'system',
-  accent: 'pine',
+  accent: 'lake',
   density: 'comfortable',
   undoSeconds: 5,
   remoteImages: 'ask',
@@ -220,6 +223,8 @@ export interface SyncStatus {
 }
 
 export type AppEvent =
+  | { type: 'open-site'; url: string }
+  | { type: 'research-site'; host: string; warning: string; revision: number }
   | { type: 'changed'; accountId: number }
   | { type: 'accounts' }
   | { type: 'status'; status: SyncStatus }
@@ -229,7 +234,7 @@ export type AppEvent =
   | { type: 'open-thread'; accountId: number; threadId: number }
   | { type: 'compose'; to: string; subject: string; body: string; cc: string }
 
-export interface Api {
+export interface Api extends ResearchApi {
   accounts(): Account[]
   statuses(): SyncStatus[]
   addAccount(input: AccountInput): Promise<Account>
@@ -269,6 +274,13 @@ export interface Api {
   templates(): Template[]
   saveTemplate(template: Template): void
   deleteTemplate(id: number): void
+  researchTodos(project?: string): import('./research.ts').ResearchTodo[]
+  saveResearchTodo(input: import('./research.ts').ResearchTodoInput): import('./research.ts').ResearchTodo
+  toggleResearchTodo(id: number, done: boolean): void
+  deleteResearchTodo(id: number): void
+  projectThreads(project: string, accountId: number): import('./research.ts').ProjectLink[]
+  linkProjectThread(project: string, accountId: number, threadId: number): void
+  unlinkProjectThread(project: string, accountId: number, threadId: number): void
   settings(): Settings
   setSettings(patch: Partial<Settings>): Settings
   // 以下由 Electron 外壳实现
@@ -279,6 +291,7 @@ export interface Api {
   saveSource(messageId: number): Promise<string | null>
   print(html: string): Promise<void>
   openExternal(url: string): Promise<void>
+  openReader(threadId: number, dragged?: boolean): void | Promise<void>
   version(): string
   setDefaultMail(): Promise<void>
   /** 任务栏角标，PNG data URL */

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   defaultSettings,
@@ -6,23 +6,28 @@ import {
   type Counts, type Draft, type DraftAttachment, type Folder, type Message, type OutboxItem, type Role, type Rule,
   type ServerConfig, type Settings, type SyncStatus, type Template, type ThreadItem, type ThreadPage, type ThreadQuery, type View,
 } from '../shared/types.ts'
+import type { ProjectLink, ResearchTodo, ResearchTodoInput } from '../shared/research.ts'
+import { preset } from '../shared/providers.ts'
+import { authorizeMicrosoft, exchange, type MicrosoftTokens } from './microsoft.ts'
+import { AttachmentCache } from './attachment-cache.ts'
 import { Drafts, listOutbox } from './compose.ts'
 import { Db } from './db.ts'
 import { createClient, explain, fetchPart, fetchSource, type Credentials } from './imap.ts'
-import { decodeText, htmlToText } from './mime.ts'
+import { decodeText, htmlToText, makeSnippet } from './mime.ts'
 import { createTransport, Sender } from './sender.ts'
 import { AccountSync } from './sync.ts'
 import { applyAction, getCounts, getMessage, listFolders, listThreads, threadMessages, undoAction, wakeSnoozed } from './threads.ts'
 
 export interface EngineOptions {
   dir: string
+  openAuthorization?(url: string): Promise<void>
   encrypt(plain: string): string
   decrypt(secret: string): string
   emit(e: AppEvent): void
 }
 
-export type ShellMethod = 'pickFiles' | 'openAttachment' | 'saveAttachment' | 'saveAllAttachments' | 'saveSource' | 'print'
-  | 'openExternal' | 'version' | 'setDefaultMail' | 'setBadge'
+export type ShellMethod = keyof import('../shared/research.ts').ResearchApi | 'pickFiles' | 'openAttachment' | 'saveAttachment' | 'saveAllAttachments' | 'saveSource' | 'print'
+  | 'openReader' | 'openExternal' | 'version' | 'setDefaultMail' | 'setBadge'
 type CoreApi = Omit<Api, ShellMethod>
 
 const PUSH_DELAY = 6200
@@ -35,14 +40,14 @@ export class Engine implements CoreApi {
   private readonly draftStore: Drafts
   private readonly sender: Sender
   private readonly syncs = new Map<number, AccountSync>()
-  private readonly cacheDir: string
+  private readonly attachmentCache: AttachmentCache
   private snoozeTimer: NodeJS.Timeout | null = null
 
   constructor(opts: EngineOptions) {
     this.opts = opts
-    this.cacheDir = join(opts.dir, 'cache')
-    mkdirSync(this.cacheDir, { recursive: true })
+    mkdirSync(opts.dir, { recursive: true })
     this.db = new Db(join(opts.dir, 'mail.db'))
+    this.attachmentCache = new AttachmentCache(this.db, opts.dir)
     this.draftStore = new Drafts(this.db, join(opts.dir, 'drafts'), async (id, part) => {
       const { data, meta } = await this.attachment(id, part)
       return { data, type: meta.type, name: meta.name }
@@ -126,9 +131,44 @@ export class Engine implements CoreApi {
     return this.toAccount(this.accountRow(id))
   }
 
-  private credentials(id: number): Credentials {
-    const r = this.accountRow(id)
-    return { ...(JSON.parse(r.config) as ServerConfig), email: r.email, password: this.opts.decrypt(r.secret) }
+  private readonly refreshing = new Map<string, Promise<MicrosoftTokens>>()
+
+  private async credentials(id: number): Promise<Credentials> {
+    const row = this.accountRow(id)
+    const config: ServerConfig = JSON.parse(row.config)
+    const secret = this.opts.decrypt(row.secret)
+    const clientId = config.microsoftClientId
+    if (!clientId) return { ...config, email: row.email, password: secret }
+
+    let tokens: MicrosoftTokens = JSON.parse(secret)
+    if (tokens.expires < Date.now() + 120000) {
+      // 收信、监听、发信可能同时重连，同一凭据只刷新一次。
+      let pending = this.refreshing.get(row.secret)
+      if (!pending) {
+        pending = exchange(clientId, { grant_type: 'refresh_token', refresh_token: tokens.refresh }).then((next) => {
+          const updated = this.db.run('UPDATE accounts SET secret = ? WHERE id = ? AND secret = ?',
+            this.opts.encrypt(JSON.stringify(next)), id, row.secret)
+          if (!updated.changes) throw new Error('账户授权已变更，请重试。')
+          return next
+        }).finally(() => this.refreshing.delete(row.secret))
+        this.refreshing.set(row.secret, pending)
+      }
+      tokens = await pending
+    }
+    return { ...preset('outlook'), email: row.email, password: '', accessToken: tokens.access }
+  }
+
+  private async verifyLogin(config: ServerConfig, email: string, password: string): Promise<string> {
+    if (config.microsoftClientId) {
+      if (!this.opts.openAuthorization) throw new Error('请在桌面客户端中进行微软授权。')
+      const tokens = await authorizeMicrosoft(config.microsoftClientId, email, this.opts.openAuthorization)
+      const secret = this.opts.encrypt(JSON.stringify(tokens))
+      await this.verify({ ...preset('outlook'), email, password: '', accessToken: tokens.access })
+      return secret
+    }
+    const secret = this.opts.encrypt(password)
+    await this.verify({ ...config, email, password })
+    return secret
   }
 
   accounts(): Account[] {
@@ -162,13 +202,21 @@ export class Engine implements CoreApi {
     const { password, name, ...rest } = input
     const email = input.email.trim().toLowerCase()
     if (this.db.get('SELECT 1 FROM accounts WHERE email = ?', email)) throw new Error('这个邮箱已经添加过了')
-    const config: ServerConfig = {
+    const config: ServerConfig = rest.microsoftClientId !== undefined ? {
+      ...preset('outlook'), microsoftClientId: rest.microsoftClientId,
+    } : {
       imapHost: rest.imapHost, imapPort: rest.imapPort, imapSecure: rest.imapSecure,
       smtpHost: rest.smtpHost, smtpPort: rest.smtpPort, smtpSecure: rest.smtpSecure,
     }
-    await this.verify({ ...config, email, password })
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) throw new Error('请输入有效的邮箱地址')
+    for (const port of [config.imapPort, config.smtpPort]) {
+      if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('邮件服务器端口应为 1 到 65535 之间的整数')
+    }
+    if (!config.imapHost.trim() || !config.smtpHost.trim()) throw new Error('请填写收信和发信服务器。')
+    if (config.microsoftClientId === '') throw new Error('请填写 Microsoft 应用（客户端）ID。')
+    const secret = await this.verifyLogin(config, email, password)
     const { id } = this.db.run('INSERT INTO accounts (email, name, config, secret) VALUES (?, ?, ?, ?)',
-      email, name.trim() || email.split('@')[0], JSON.stringify(config), this.opts.encrypt(password))
+      email, name.trim() || email.split('@')[0], JSON.stringify(config), secret)
     this.startSync(id)
     this.opts.emit({ type: 'accounts' })
     return this.account(id)
@@ -181,8 +229,11 @@ export class Engine implements CoreApi {
   }
 
   async updatePassword(id: number, password: string): Promise<void> {
-    await this.verify({ ...this.credentials(id), password })
-    this.db.run('UPDATE accounts SET secret = ? WHERE id = ?', this.opts.encrypt(password), id)
+    // 旧密钥丢失时仍可重新验证，无需先解密旧密码或移除账户。
+    const row = this.accountRow(id)
+    const secret = await this.verifyLogin(JSON.parse(row.config), row.email, password)
+    if (this.accountRow(id).email !== row.email) throw new Error('账户已变更，请重试。')
+    this.db.run('UPDATE accounts SET secret = ? WHERE id = ?', secret, id)
     await this.syncs.get(id)?.stop()
     this.startSync(id)
   }
@@ -197,9 +248,7 @@ export class Engine implements CoreApi {
       }
       this.db.run('DELETE FROM accounts WHERE id = ?', id)
     })
-    // 缓存按邮件编号命名，编号会被复用，因此整体清空
-    rmSync(this.cacheDir, { recursive: true, force: true })
-    mkdirSync(this.cacheDir, { recursive: true })
+    this.attachmentCache.prune()
     this.opts.emit({ type: 'accounts' })
   }
 
@@ -290,7 +339,7 @@ export class Engine implements CoreApi {
     const local = this.draftStore.list(q.accountId).map((d): ThreadItem => ({
       kind: 'draft', key: `d${d.id}`, threadId: 0, draftId: d.id,
       people: [...d.to, ...d.cc].map((a) => ({ name: a.name || a.addr, addr: a.addr, unread: false })),
-      subject: d.subject, snippet: htmlToText(d.html).replace(/\s+/g, ' ').slice(0, 200), date: d.updatedAt, count: 1,
+      subject: d.subject, snippet: makeSnippet(htmlToText(d.html)), date: d.updatedAt, count: 1,
       unread: false, starred: false, attachments: d.attachments.map((a) => a.name), snoozeUntil: null, folderName: '',
     }))
     return { items: [...local, ...remote].sort((a, b) => b.date - a.date), hasMore: page.hasMore }
@@ -395,16 +444,15 @@ export class Engine implements CoreApi {
 
   async attachment(messageId: number, part: string): Promise<{ data: Buffer; meta: Attachment }> {
     const meta = this.attachmentMeta(messageId, part)
-    const file = join(this.cacheDir, `${messageId}-${part}`)
-    if (existsSync(file)) return { data: readFileSync(file), meta }
-    const { sync, path, uid } = this.locate(messageId)
-    try {
-      const data = await fetchPart(await sync.connection(), path, uid, part, meta.encoding)
-      writeFileSync(file, data)
-      return { data, meta }
-    } catch (e) {
-      throw new Error(explain(e))
-    }
+    const data = await this.attachmentCache.load(messageId, part, async () => {
+      const { sync, path, uid } = this.locate(messageId)
+      try {
+        return await fetchPart(await sync.connection(), path, uid, part, meta.encoding)
+      } catch (e) {
+        throw new Error(explain(e))
+      }
+    })
+    return { data, meta }
   }
 
   contacts(accountId: number, query: string): Address[] {
@@ -531,11 +579,31 @@ export class Engine implements CoreApi {
     }
   }
 
+  private ensureAcademicTemplates(): void {
+    const seeded = this.db.get<{ value: string }>("SELECT value FROM kv WHERE key = 'academic_templates_seeded'")
+    if (seeded) return
+    this.db.tx(() => {
+      const { count } = this.db.get<{ count: number }>('SELECT COUNT(*) AS count FROM templates')!
+      if (count === 0) {
+        const presets: [string, string][] = [
+          ['学术 · 联系导师 / 套磁（中文）', '<p>尊敬的【姓氏】老师：</p><p>您好！我是湖北第二师范学院【学院/专业】【年级】学生【姓名】。拜读了您近期发表的《【论文题目】》，对您在【研究方向】方面的工作非常感兴趣。</p><p>目前我已具备【相关课程/项目/编程与实验基础】，计划在【时间】参与科研训练/报考研究生，希望能有机会向您请教并加入您的课题组。附件附上我的个人简历与成绩单，敬请老师在百忙之中审阅指正。</p><p>此致<br>敬礼！<br>【姓名】<br>湖北第二师范学院</p>'],
+          ['学术 · 课题进度汇报 / 周报（中文）', '<p>【姓氏】老师您好：</p><p>现向您汇报本周【课题名称】的阶段性进展：</p><p><strong>一、本周完成</strong></p><ul><li>【实验/代码/文献阅读进展 1】</li><li>【阶段性结果与图表说明 2】</li></ul><p><strong>二、遇到的问题</strong></p><ul><li>【当前瓶颈与尝试过的排查思路】</li></ul><p><strong>三、下周计划</strong></p><ul><li>【下一步实验/写作安排与预期节点】</li></ul><p>相关数据与图表已整理在附件中，盼老师指正！</p><p>学生：【姓名】</p>'],
+          ['Academic · Request Code & Dataset', '<p>Dear Prof./Dr. [Last Name],</p><p>I am [Your Name], a student researcher at Hubei University of Education. I recently read your paper, <em>"[Paper Title]"</em> (published in [Journal/Conference, Year]), and found your methodology on [Topic] very insightful for my current research.</p><p>Would it be possible to share the implementation code or benchmark dataset used in the experiments for academic reproduction? I will strictly follow any citation or usage guidelines you specify.</p><p>Thank you very much for your time and help.</p><p>Best regards,<br>[Your Name]<br>Hubei University of Education</p>'],
+          ['Academic · Manuscript Status Inquiry', '<p>Dear Editorial Office,</p><p>I hope this email finds you well. I am writing to kindly inquire about the current review status of our manuscript titled <em>"[Manuscript Title]"</em> (Manuscript ID: [ID]), submitted to <em>[Journal Name]</em> on [Submission Date].</p><p>We understand that the peer-review process takes time and greatly appreciate the efforts of the editors and reviewers. Could you please let us know if there is any update or any additional information required from our side?</p><p>Thank you for your time and assistance.</p><p>Sincerely,<br>[Your Name]</p>'],
+        ]
+        for (const [name, html] of presets) this.db.run('INSERT INTO templates (name, html) VALUES (?, ?)', name, html)
+      }
+      this.db.run("INSERT OR REPLACE INTO kv (key, value) VALUES ('academic_templates_seeded', '1')")
+    })
+  }
+
   templates(): Template[] {
+    this.ensureAcademicTemplates()
     return this.db.all<Template>('SELECT id, name, html FROM templates ORDER BY name').map((t) => ({ ...t }))
   }
 
   saveTemplate(t: Template): void {
+    this.ensureAcademicTemplates()
     if (t.id) this.db.run('UPDATE templates SET name = ?, html = ? WHERE id = ?', t.name, t.html, t.id)
     else this.db.run('INSERT INTO templates (name, html) VALUES (?, ?)', t.name, t.html)
   }
@@ -544,9 +612,99 @@ export class Engine implements CoreApi {
     this.db.run('DELETE FROM templates WHERE id = ?', id)
   }
 
+  // —— 科研待办与课题会话关联 ——
+
+  researchTodos(project?: string): ResearchTodo[] {
+    interface Row {
+      id: number; account_id: number | null; thread_id: number | null; project: string
+      title: string; note: string; due_at: number | null; done: number; created_at: number; updated_at: number
+    }
+    const rows = project
+      ? this.db.all<Row>('SELECT * FROM research_todos WHERE project = ? ORDER BY done ASC, due_at IS NULL ASC, due_at ASC, updated_at DESC', project)
+      : this.db.all<Row>('SELECT * FROM research_todos ORDER BY done ASC, due_at IS NULL ASC, due_at ASC, updated_at DESC')
+    return rows.map((r) => ({
+      id: r.id, accountId: r.account_id, threadId: r.thread_id, project: r.project,
+      title: r.title, note: r.note, dueAt: r.due_at, done: r.done !== 0,
+      createdAt: r.created_at, updatedAt: r.updated_at,
+    }))
+  }
+
+  saveResearchTodo(input: ResearchTodoInput): ResearchTodo {
+    const title = input.title.trim().slice(0, 200)
+    if (!title) throw new Error('请填写待办标题。')
+    const note = (input.note ?? '').trim().slice(0, 500)
+    const project = (input.project ?? '').trim().slice(0, 60)
+    const dueAt = typeof input.dueAt === 'number' && Number.isFinite(input.dueAt) ? Math.trunc(input.dueAt) : null
+    const now = Date.now()
+    if (input.id) {
+      this.db.run(
+        'UPDATE research_todos SET project = ?, title = ?, note = ?, due_at = ?, updated_at = ? WHERE id = ?',
+        project, title, note, dueAt, now, input.id,
+      )
+      const updated = this.researchTodos().find((t) => t.id === input.id)
+      if (!updated) throw new Error('待办事项不存在。')
+      return updated
+    }
+    const { id } = this.db.run(
+      'INSERT INTO research_todos (account_id, thread_id, project, title, note, due_at, done, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)',
+      input.accountId ?? null, input.threadId ?? null, project, title, note, dueAt, now, now,
+    )
+    return {
+      id, accountId: input.accountId ?? null, threadId: input.threadId ?? null,
+      project, title, note, dueAt, done: false, createdAt: now, updatedAt: now,
+    }
+  }
+
+  toggleResearchTodo(id: number, done: boolean): void {
+    this.db.run('UPDATE research_todos SET done = ?, updated_at = ? WHERE id = ?', done ? 1 : 0, Date.now(), id)
+  }
+
+  deleteResearchTodo(id: number): void {
+    this.db.run('DELETE FROM research_todos WHERE id = ?', id)
+  }
+
+  projectThreads(project: string, accountId: number): ProjectLink[] {
+    interface Row {
+      project: string; account_id: number; thread_id: number; linked_at: number
+      subject: string | null; snippet: string | null; date: number | null
+    }
+    const rows = this.db.all<Row>(`
+      SELECT l.project, l.account_id, l.thread_id, l.linked_at,
+        (SELECT m.subject FROM messages m WHERE m.account_id = l.account_id AND m.thread_id = l.thread_id AND m.deleted = 0 ORDER BY m.date DESC LIMIT 1) AS subject,
+        (SELECT m.snippet FROM messages m WHERE m.account_id = l.account_id AND m.thread_id = l.thread_id AND m.deleted = 0 ORDER BY m.date DESC LIMIT 1) AS snippet,
+        (SELECT MAX(m.date) FROM messages m WHERE m.account_id = l.account_id AND m.thread_id = l.thread_id AND m.deleted = 0) AS date
+      FROM research_project_threads l
+      WHERE l.project = ? AND l.account_id = ?
+      ORDER BY l.linked_at DESC
+    `, project, accountId)
+    return rows.map((r) => ({
+      project: r.project, accountId: r.account_id, threadId: r.thread_id,
+      subject: r.subject ?? '（邮件已移除）', snippet: r.snippet ?? '',
+      date: r.date ?? r.linked_at, linkedAt: r.linked_at,
+    }))
+  }
+
+  linkProjectThread(project: string, accountId: number, threadId: number): void {
+    const name = project.trim().slice(0, 60)
+    if (!name) throw new Error('请先选择课题项目。')
+    this.db.run(
+      'INSERT OR REPLACE INTO research_project_threads (project, account_id, thread_id, linked_at) VALUES (?, ?, ?, ?)',
+      name, accountId, threadId, Date.now(),
+    )
+  }
+
+  unlinkProjectThread(project: string, accountId: number, threadId: number): void {
+    this.db.run(
+      'DELETE FROM research_project_threads WHERE project = ? AND account_id = ? AND thread_id = ?',
+      project, accountId, threadId,
+    )
+  }
+
   settings(): Settings {
     const r = this.db.get<{ value: string }>("SELECT value FROM kv WHERE key = 'settings'")
-    return { ...defaultSettings, ...(r ? JSON.parse(r.value) as Partial<Settings> : {}) }
+    const stored = r ? JSON.parse(r.value) : {}
+    if (stored.accent === 'pine') stored.accent = 'lake'
+    return { ...defaultSettings, ...stored }
   }
 
   setSettings(patch: Partial<Settings>): Settings {

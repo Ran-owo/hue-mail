@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import TextAlign from '@tiptap/extension-text-align'
@@ -52,7 +53,7 @@ export function useMailEditor(content: string, onUpdate: (html: string) => void,
     content,
     onUpdate: ({ editor }) => callback.current(editor.getHTML()),
     editorProps: {
-      attributes: { class: 'prose', role: 'textbox', 'aria-multiline': 'true', 'aria-label': '正文' },
+      attributes: { class: 'prose', role: 'textbox', 'aria-multiline': 'true', 'aria-label': tr('正文') },
       handlePaste(_view, event) {
         const images = [...event.clipboardData?.files ?? []].filter((f) => f.type.startsWith('image/'))
         // Word、Excel 复制内容时会附带一张截图，此时应粘贴文字
@@ -91,7 +92,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
   })
   const c = () => editor.chain().focus()
   const link = () => openModal({
-    kind: 'prompt', title: '链接地址', value: (editor.getAttributes('link').href as string | undefined) ?? '', submit: '确定',
+    kind: 'prompt', title: tr('链接地址'), value: (editor.getAttributes('link').href as string | undefined) ?? '', submit: tr('确定'),
     run: async (href) => {
       const url = /^[a-z][\w+.-]*:/i.test(href) ? href : `https://${href}`
       if (editor.state.selection.empty && !on.link) c().insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href: url } }] }).run()
@@ -99,32 +100,32 @@ export function Toolbar({ editor }: { editor: Editor }) {
     },
   })
   return (
-    <div className="toolbar" role="toolbar" aria-label="格式">
-      <IconButton icon={Type} size={15} label="字号" onClick={(e) => openMenu(e, {
-        items: sizes.map(([label, v]) => ({ label, checked: on.size === v, run: () => (v ? c().setFontSize(v).run() : c().unsetFontSize().run()) })),
+    <div className="toolbar" role="toolbar" aria-label={tr('格式')}>
+      <IconButton icon={Type} size={15} label={tr('字号')} onClick={(e) => openMenu(e, {
+        items: sizes.map(([label, v]) => ({ label: tr(label), checked: on.size === v, run: () => (v ? c().setFontSize(v).run() : c().unsetFontSize().run()) })),
       })} />
-      <IconButton icon={Bold} size={15} label="加粗" keys="Ctrl B" active={on.bold} onClick={() => c().toggleBold().run()} />
-      <IconButton icon={Italic} size={15} label="斜体" keys="Ctrl I" active={on.italic} onClick={() => c().toggleItalic().run()} />
-      <IconButton icon={Underline} size={15} label="下划线" keys="Ctrl U" active={on.underline} onClick={() => c().toggleUnderline().run()} />
-      <IconButton icon={Strikethrough} size={15} label="删除线" active={on.strike} onClick={() => c().toggleStrike().run()} />
-      <IconButton icon={Baseline} size={15} label="文字颜色" onClick={(e) => openMenu(e, {
-        items: colors.map(([label, v]) => ({ label, checked: on.color === v, run: () => (v ? c().setColor(v).run() : c().unsetColor().run()) })),
+      <IconButton icon={Bold} size={15} label={tr('加粗')} keys="Ctrl B" active={on.bold} onClick={() => c().toggleBold().run()} />
+      <IconButton icon={Italic} size={15} label={tr('斜体')} keys="Ctrl I" active={on.italic} onClick={() => c().toggleItalic().run()} />
+      <IconButton icon={Underline} size={15} label={tr('下划线')} keys="Ctrl U" active={on.underline} onClick={() => c().toggleUnderline().run()} />
+      <IconButton icon={Strikethrough} size={15} label={tr('删除线')} active={on.strike} onClick={() => c().toggleStrike().run()} />
+      <IconButton icon={Baseline} size={15} label={tr('文字颜色')} onClick={(e) => openMenu(e, {
+        items: colors.map(([label, v]) => ({ label: tr(label), checked: on.color === v, run: () => (v ? c().setColor(v).run() : c().unsetColor().run()) })),
       })} />
       <i className="sep" />
-      <IconButton icon={List} size={15} label="项目符号" active={on.bullet} onClick={() => c().toggleBulletList().run()} />
-      <IconButton icon={ListOrdered} size={15} label="编号" active={on.ordered} onClick={() => c().toggleOrderedList().run()} />
-      <IconButton icon={Quote} size={15} label="引用" active={on.quote} onClick={() => c().toggleBlockquote().run()} />
-      <IconButton icon={AlignLeft} size={15} label="对齐" onClick={(e) => openMenu(e, {
+      <IconButton icon={List} size={15} label={tr('项目符号')} active={on.bullet} onClick={() => c().toggleBulletList().run()} />
+      <IconButton icon={ListOrdered} size={15} label={tr('编号')} active={on.ordered} onClick={() => c().toggleOrderedList().run()} />
+      <IconButton icon={Quote} size={15} label={tr('引用')} active={on.quote} onClick={() => c().toggleBlockquote().run()} />
+      <IconButton icon={AlignLeft} size={15} label={tr('对齐')} onClick={(e) => openMenu(e, {
         items: [
-          { label: '左对齐', icon: AlignLeft, run: () => c().setTextAlign('left').run() },
-          { label: '居中', icon: AlignCenter, run: () => c().setTextAlign('center').run() },
-          { label: '右对齐', icon: AlignRight, run: () => c().setTextAlign('right').run() },
+          { label: tr('左对齐'), icon: AlignLeft, run: () => c().setTextAlign('left').run() },
+          { label: tr('居中'), icon: AlignCenter, run: () => c().setTextAlign('center').run() },
+          { label: tr('右对齐'), icon: AlignRight, run: () => c().setTextAlign('right').run() },
         ],
       })} />
       <i className="sep" />
-      <IconButton icon={Link} size={15} label={on.link ? '取消链接' : '插入链接'} active={on.link} onClick={() => (on.link ? c().extendMarkRange('link').unsetLink().run() : link())} />
-      <IconButton icon={ImagePlus} size={15} label="插入图片" onClick={() => picker.current!.click()} />
-      <IconButton icon={RemoveFormatting} size={15} label="清除格式" onClick={() => c().unsetAllMarks().clearNodes().run()} />
+      <IconButton icon={Link} size={15} label={on.link ? tr('取消链接') : tr('插入链接')} active={on.link} onClick={() => (on.link ? c().extendMarkRange('link').unsetLink().run() : link())} />
+      <IconButton icon={ImagePlus} size={15} label={tr('插入图片')} onClick={() => picker.current!.click()} />
+      <IconButton icon={RemoveFormatting} size={15} label={tr('清除格式')} onClick={() => c().unsetAllMarks().clearNodes().run()} />
       <input ref={picker} type="file" accept="image/*" multiple hidden onChange={(e) => { insertImages(editor, [...e.target.files!]); e.target.value = '' }} />
       {menu}
     </div>

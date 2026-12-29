@@ -1,7 +1,7 @@
 {
   "name": "hue-mail",
   "productName": "Hue Mail",
-  "version": "1.0.0",
+  "version": "1.4.1",
   "description": "Hue Mail 邮件客户端",
   "author": "Hue Mail",
   "private": true,
@@ -14,7 +14,45 @@
     "typecheck": "tsc --noEmit",
     "start": "npm run build:ui && npm run build:main && electron .",
     "test": "node --test --test-concurrency=1 test/*.test.ts",
-    "dist": "npm run build && electron-builder --win --x64 --publish never"
+    "test:local": "node --test --test-isolation=none test/unit.test.ts test/windows.test.ts test/attachment-cache.test.ts test/local-mail.test.ts test/providers.test.ts test/research.test.ts test/worker.test.mjs",
+    "dist": "npm run build && install-electron && node scripts/dist.mjs"
+  },
+  "build": {
+    "appId": "cn.edu.hue.mail",
+    "directories": { "output": "release" },
+    "files": ["dist/main.cjs", "dist/preload.cjs", "dist/ui/**/*"],
+    "extraResources": [{ "from": "build", "to": "build", "filter": ["icon.png", "icon.ico"] }],
+    "publish": null,
+    "asar": true,
+    "electronDist": "node_modules/electron/dist",
+    "electronLanguages": ["zh-CN", "en-US", "ja", "fr", "de", "ko"],
+    "npmRebuild": false,
+    "toolsets": { "nsis": "1.2.1", "winCodeSign": "1.1.0" },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": ["nsis", "portable"],
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "artifactName": "Hue-Mail-Setup-${version}-${arch}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "allowElevation": false,
+      "packElevateHelper": false,
+      "installerLanguages": ["zh_CN"],
+      "language": "2052",
+      "include": "build/installer.nsh",
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "differentialPackage": false
+    },
+    "portable": {
+      "artifactName": "Hue-Mail-Portable-${version}-${arch}.${ext}",
+      "unpackDirName": true,
+      "requestExecutionLevel": "user"
+    }
   },
   "devDependencies": {
     "@fontsource-variable/geist": "^6.0.1",

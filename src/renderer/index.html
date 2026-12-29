@@ -3,10 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: hue-part: http: https:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'" />
+    <link rel="preload" as="image" href="../../handoff-assets/hue-icon-original.png" />
     <title>Hue Mail</title>
   </head>
   <body>
+    <div class="sky" aria-hidden="true"><div class="haze"></div></div>
     <div id="root"></div>
+    <div class="intro" aria-hidden="true">
+      <span class="sakura"><i></i><i></i><i></i><i></i><i></i></span>
+      <span class="sakura"><i></i><i></i><i></i><i></i><i></i></span>
+      <em class="petal"></em><em class="petal"></em><em class="petal"></em>
+      <div class="intro-mark">
+        <i class="left"></i><i class="right"></i><i class="fold"></i><b></b>
+      </div>
+      <strong>Hue Mail</strong>
+    </div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

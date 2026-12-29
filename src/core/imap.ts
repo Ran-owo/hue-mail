@@ -6,6 +6,7 @@ import { decodeText, decodeTransfer, htmlToText, messageIds, parseHeaders, readS
 export interface Credentials extends ServerConfig {
   email: string
   password: string
+  accessToken?: string
 }
 
 /** 除本机回环地址外一律要求加密连接，避免密码明文传输。 */
@@ -15,8 +16,8 @@ export function createClient(c: Credentials): ImapFlow {
   const client = new ImapFlow({
     host: c.imapHost, port: c.imapPort, secure: c.imapSecure,
     ...(!c.imapSecure && mustEncrypt(c.imapHost) ? { doSTARTTLS: true } : {}),
-    auth: { user: c.email, pass: c.password },
-    clientInfo: { name: 'Hue Mail', version: '1.0.0', vendor: 'Hue Mail' },
+    auth: c.accessToken ? { user: c.email, accessToken: c.accessToken } : { user: c.email, pass: c.password },
+    clientInfo: { name: 'Hue Mail', version: '1.4.1', vendor: 'Hue Mail' },
     logger: false, maxIdleTime: 4 * 60_000, autoIdleDelay: 500,
   })
   // 断线时 close 事件会随后触发，重连逻辑统一放在那里
@@ -151,10 +152,11 @@ interface MailError extends Error {
 }
 
 export const isAuthError = (e: unknown): boolean =>
-  !!(e as MailError).authenticationFailed || (e as MailError).code === 'EAUTH'
+  !!(e as MailError).authenticationFailed || (e as MailError).code === 'EAUTH' || (e as MailError).code === 'ELOCALCREDENTIALS'
 
 export function explain(e: unknown): string {
   const err = e as MailError
+  if (err.code === 'ELOCALCREDENTIALS') return err.message
   if (isAuthError(err)) {
     return '登录被服务器拒绝。请确认邮箱地址和密码；如果开启了安全登录，需要填写“客户端专用密码”。也可能是登录过于频繁，请稍后再试。'
   }
@@ -165,7 +167,8 @@ export function explain(e: unknown): string {
     case 'EHOSTUNREACH': case 'ECONNECTION': case 'NoConnection': case 'GREETING_TIMEOUT': case 'EConnectionClosed':
       return '连接不上邮件服务器，请检查网络、代理或防火墙设置。'
     case 'ERR_TLS_CERT_ALTNAME_INVALID': case 'CERT_HAS_EXPIRED': case 'DEPTH_ZERO_SELF_SIGNED_CERT': case 'SELF_SIGNED_CERT_IN_CHAIN':
-      return '服务器的安全证书与地址不匹配，为保护密码已停止连接。腾讯企业邮请使用 imap.exmail.qq.com 和 smtp.exmail.qq.com。'
+    case 'UNABLE_TO_VERIFY_LEAF_SIGNATURE': case 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY': case 'ETLS':
+      return '无法验证邮件服务器的安全连接，已停止连接。腾讯企业邮请使用 imap.exmail.qq.com 和 smtp.exmail.qq.com。'
   }
   return err.response || err.responseText || err.message
 }

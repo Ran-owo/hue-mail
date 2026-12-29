@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { Folder, FolderPlus, Moon, RefreshCw, Search, Settings as Gear, SquarePen, Sun, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { View } from '../../shared/types.ts'
@@ -5,6 +6,7 @@ import { api } from '../api.ts'
 import { act, closeModal, compose, go, openModal, patchSettings, run, setSearch, useStore, viewNames, type Modal } from '../store.ts'
 import { Dialog } from './controls.tsx'
 import { LoginForm } from './Login.tsx'
+import { Research } from './Research.tsx'
 import { Settings } from './Settings.tsx'
 import { askNewFolder, viewIcons } from './Sidebar.tsx'
 import { useDark } from './theme.ts'
@@ -41,7 +43,7 @@ function Picker({ title, placeholder, commands, fallback }: {
               <c.icon size={16} strokeWidth={1.7} /><span>{c.label}</span>{c.hint && <kbd>{c.hint}</kbd>}
             </button>
           ))}
-          {!shown.length && <p>没有匹配的结果</p>}
+          {!shown.length && <p>{tr('没有匹配的结果')}</p>}
         </div>
       </div>
     </Dialog>
@@ -52,23 +54,24 @@ function Palette() {
   const { folders, accountId } = useStore()
   const dark = useDark()
   const commands: Command[] = [
-    { label: '写邮件', hint: 'C', icon: SquarePen, run: () => run(() => compose()) },
-    ...Object.entries(viewNames).map(([v, name]) => ({ label: `前往${name}`, icon: viewIcons[v], run: () => go(v as View) })),
+    { label: tr('写邮件'), hint: 'C', icon: SquarePen, run: () => run(() => compose()) },
+    ...Object.entries(viewNames).map(([v, name]) => ({ label: tr('前往') + ' ' + tr(name), icon: viewIcons[v], run: () => go(v as View) })),
     ...folders.filter((f) => f.role === null).map((f) => ({ label: `前往 ${f.name}`, icon: Folder, run: () => go(`folder:${f.id}`) })),
-    { label: '立即同步', icon: RefreshCw, run: () => run(() => api.sync(accountId)) },
-    { label: '新建文件夹', icon: FolderPlus, run: () => askNewFolder(accountId) },
-    { label: dark ? '切换到浅色' : '切换到深色', icon: dark ? Sun : Moon, run: () => patchSettings({ theme: dark ? 'light' : 'dark' }) },
-    { label: '设置', hint: 'Ctrl ,', icon: Gear, run: () => openModal({ kind: 'settings', tab: 'general' }) },
-    { label: '规则', icon: Gear, run: () => openModal({ kind: 'settings', tab: 'rules' }) },
-    { label: '快捷键', hint: '?', icon: Gear, run: () => openModal({ kind: 'settings', tab: 'shortcuts' }) },
+    { label: tr('科研箱'), icon: Folder, run: () => openModal({ kind: 'research' }) },
+    { label: tr('立即同步'), icon: RefreshCw, run: () => run(() => api.sync(accountId)) },
+    { label: tr('新建文件夹'), icon: FolderPlus, run: () => askNewFolder(accountId) },
+    { label: dark ? tr('切换到白天模式') : tr('切换到夜晚模式'), icon: dark ? Sun : Moon, run: () => patchSettings({ theme: dark ? 'light' : 'dark' }) },
+    { label: tr('设置'), hint: 'Ctrl ,', icon: Gear, run: () => openModal({ kind: 'settings', tab: 'general' }) },
+    { label: tr('规则'), icon: Gear, run: () => openModal({ kind: 'settings', tab: 'rules' }) },
+    { label: tr('快捷键'), hint: '?', icon: Gear, run: () => openModal({ kind: 'settings', tab: 'shortcuts' }) },
   ]
-  return <Picker title="查找命令" placeholder="输入命令，或搜索邮件" commands={commands} fallback={(q) => [{ label: `搜索邮件：${q}`, icon: Search, run: () => setSearch(q) }]} />
+  return <Picker title={tr('查找命令')} placeholder={tr('输入命令，或搜索邮件')} commands={commands} fallback={(q) => [{ label: `搜索邮件：${q}`, icon: Search, run: () => setSearch(q) }]} />
 }
 
 function MoveTo({ threadIds }: { threadIds: number[] }) {
   const { folders, view, accountId } = useStore()
   const commands: Command[] = [
-    { label: '收件箱', icon: viewIcons.inbox, run: () => act(threadIds, { type: 'inbox' }) },
+    { label: tr('收件箱'), icon: viewIcons.inbox, run: () => act(threadIds, { type: 'inbox' }) },
     ...folders.filter((f) => f.role === null && view !== `folder:${f.id}`).map((f) => ({ label: f.name, icon: Folder, run: () => act(threadIds, { type: 'move', folderId: f.id }) })),
   ]
   const create = (q: string): Command[] => (folders.some((f) => f.name === q) ? [] : [{
@@ -79,7 +82,7 @@ function MoveTo({ threadIds }: { threadIds: number[] }) {
       if (f) act(threadIds, { type: 'move', folderId: f.id })
     }),
   }])
-  return <Picker title="移动到" placeholder="移动到哪个文件夹" commands={commands} fallback={create} />
+  return <Picker title={tr('移动到')} placeholder={tr('移动到哪个文件夹')} commands={commands} fallback={create} />
 }
 
 function Prompt({ modal }: { modal: Extract<Modal, { kind: 'prompt' }> }) {
@@ -95,7 +98,7 @@ function Prompt({ modal }: { modal: Extract<Modal, { kind: 'prompt' }> }) {
       }}>
         <input autoFocus className="field-input" aria-label={modal.title} value={value} onFocus={(e) => e.target.select()} onChange={(e) => setValue(e.target.value)} />
         {error && <p className="form-error" role="alert">{error}</p>}
-        <div className="actions"><button type="button" className="btn" onClick={closeModal}>取消</button><button type="submit" className="btn primary" disabled={!value.trim() || busy}>{modal.submit}</button></div>
+        <div className="actions"><button type="button" className="btn" onClick={closeModal}>{tr('取消')}</button><button type="submit" className="btn primary" disabled={!value.trim() || busy}>{modal.submit}</button></div>
       </form>
     </Dialog>
   )
@@ -105,7 +108,7 @@ function Confirm({ modal }: { modal: Extract<Modal, { kind: 'confirm' }> }) {
   return (
     <Dialog title={modal.title} onClose={closeModal}>
       <p className="dialog-text">{modal.body}</p>
-      <div className="actions"><button type="button" className="btn" autoFocus onClick={closeModal}>取消</button>
+      <div className="actions"><button type="button" className="btn" autoFocus onClick={closeModal}>{tr('取消')}</button>
         <button type="button" className="btn primary" onClick={() => { closeModal(); run(async () => modal.run()) }}>{modal.submit}</button></div>
     </Dialog>
   )
@@ -115,12 +118,13 @@ export function Modals() {
   const modal = useStore((s) => s.modal)
   if (!modal) return null
   switch (modal.kind) {
+    case 'research': return <Research modal={modal} />
     case 'settings': return <Settings tab={modal.tab} />
     case 'palette': return <Palette />
     case 'move': return <MoveTo threadIds={modal.threadIds} />
     case 'prompt': return <Prompt key={modal.title} modal={modal} />
     case 'confirm': return <Confirm modal={modal} />
-    case 'source': return <Dialog title="原始邮件" width={820} onClose={closeModal}><pre className="source selectable">{modal.text}</pre></Dialog>
-    case 'addAccount': return <Dialog title="添加账户" onClose={closeModal}><LoginForm onDone={closeModal} /></Dialog>
+    case 'source': return <Dialog title={tr('原始邮件')} width={820} onClose={closeModal}><pre className="source selectable">{modal.text}</pre></Dialog>
+    case 'addAccount': return <Dialog title={tr('添加账户')} onClose={closeModal}><LoginForm onDone={closeModal} /></Dialog>
   }
 }

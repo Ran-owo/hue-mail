@@ -3,9 +3,9 @@ import { join } from 'node:path'
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import type { Engine } from '../core/engine.ts'
 
-const risky = /\.(exe|msi|msix|appx|bat|cmd|com|scr|pif|cpl|js|jse|vbs|vbe|wsf|wsh|hta|ps1|psm1|reg|lnk|url|jar|iso|img|vhd|vhdx|dll|chm|scf|library-ms|settingcontent-ms|html?|xhtml|svg)$/i
+export const risky = /\.(exe|msi|msix|appx|bat|cmd|com|scr|pif|cpl|js|jse|vbs|vbe|wsf|wsh|hta|ps1|psm1|reg|lnk|url|jar|iso|img|vhd|vhdx|dll|chm|scf|library-ms|settingcontent-ms|html?|xhtml|svg)$/i
 
-const safeName = (name: string) =>
+export const safeName = (name: string) =>
   name.replace(/[\\/:*?"<>|\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '_').replace(/[. ]+$/, '').slice(-150) || '附件'
 
 /** 写入“来自互联网”标记，Office 会据此以受保护视图打开。 */

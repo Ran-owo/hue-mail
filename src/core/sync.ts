@@ -27,7 +27,7 @@ const chunk = <T>(list: T[], n: number) => Array.from({ length: Math.ceil(list.l
 export class AccountSync {
   readonly accountId: number
   private readonly db: Db
-  private readonly credentials: () => Credentials
+  private readonly credentials: () => Promise<Credentials>
   private readonly hooks: SyncHooks
   private client: ImapFlow | null = null
   private watcher: ImapFlow | null = null
@@ -42,7 +42,7 @@ export class AccountSync {
   private lastList = 0
   current: SyncStatus
 
-  constructor(db: Db, accountId: number, credentials: () => Credentials, hooks: SyncHooks) {
+  constructor(db: Db, accountId: number, credentials: () => Promise<Credentials>, hooks: SyncHooks) {
     this.db = db
     this.accountId = accountId
     this.credentials = credentials
@@ -105,8 +105,13 @@ export class AccountSync {
   async connection(): Promise<ImapFlow> {
     if (this.client?.usable) return this.client
     this.connecting ??= (async () => {
-      const client = createClient(this.credentials())
+      const client = createClient(await this.credentials())
+      if (this.stopped) throw new Error('账户已停止同步')
       await client.connect()
+      if (this.stopped) {
+        client.close()
+        throw new Error('账户已停止同步')
+      }
       this.client = client
       return client
     })().finally(() => { this.connecting = null })
@@ -120,7 +125,8 @@ export class AccountSync {
 
   private async watch(): Promise<void> {
     if (this.watcher?.usable || this.stopped) return
-    const w = createClient(this.credentials())
+    const w = createClient(await this.credentials())
+    if (this.stopped) return
     this.watcher = w
     const poke = () => this.request(300)
     w.on('close', () => {

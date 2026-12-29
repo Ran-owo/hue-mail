@@ -1,0 +1,100 @@
+// Windows 交互回归测试。node test/drag-reader.mjs "…/win-unpacked/Hue Mail.exe"
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, resolve } from 'node:path'
+import { _electron } from 'playwright-core'
+import { startLocalMail } from './local-mail.ts'
+
+const executablePath = resolve(process.argv[2])
+const dir = mkdtempSync(resolve(tmpdir(), 'hue-drag-'))
+const server = await startLocalMail()
+let app
+try {
+  server.receive('Submission received', 'Sample only', Buffer.from('simulated attachment'))
+  app = await _electron.launch({ executablePath, cwd: dirname(executablePath), args: ['--user-data-dir=' + dir] })
+  const page = await app.firstWindow()
+  page.setDefaultTimeout(8000)
+  assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), dir)
+  await page.locator('.login-form').waitFor()
+  await page.evaluate(account => window.hue.call('addAccount', account), server.account)
+  const click = name => page.getByRole('button', { name, exact: true }).click()
+  const shot = async name => {
+    await page.waitForTimeout(440)
+    await page.screenshot({ path: '.agent_tmp/lab-' + name + '.png', scale: 'css' })
+  }
+  page.on('pageerror', e => console.log('ERROR', e.message))
+  await page.locator('.row-subject').first().click()
+  await click('存入科研箱')
+  await page.getByText(/已存入科研箱/).waitFor()
+  await click('科研箱')
+  const project = page.getByLabel('项目', {exact: true})
+  await project.selectOption({label:'邮件附件'})
+  await page.locator('.paper-list .lab-line').waitFor()
+  await click('新建项目')
+  await page.getByLabel('项目名称').fill('论文投稿')
+  await click('创建')
+  await page.waitForFunction(()=>document.querySelector('.lab-tools select')?.value === '论文投稿')
+  const paper = resolve(dir,'manuscript.pdf')
+  writeFileSync(paper, 'sampleOnly')
+  await app.evaluate(({ dialog }, file)=>{ dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file,file]}) },paper)
+  await click('导入文件')
+  await page.getByText('manuscript (2).pdf').waitFor()
+  await page.locator('.paper-list input').first().check()
+  await shot('papers')
+  await click('作为附件写信')
+  await page.locator('.composer .file').first().waitFor()
+  await click('从科研箱添加')
+  await project.selectOption({label:'邮件附件'})
+  await page.locator('.paper-list input').first().check()
+  await click('添加到草稿')
+  await page.locator('.composer .file').nth(1).waitFor()
+  console.log('attachment to library, new project, duplicate, compose and append passed')
+  await click('科研箱')
+  await click('模型设置')
+  await page.getByPlaceholder('https://your-worker.workers.dev/v1/chat/completions').fill('https://example.invalid/v1/chat/completions')
+  await page.getByPlaceholder('与代理中的 MODEL 一致').fill('demo')
+  await page.locator('.proxy-form input[type="password"]').fill('fake-token-testing')
+  await click('保存设置')
+  await page.getByText(/已保存。可前往/).waitFor()
+  assert(!readFileSync(resolve(dir,'research-proxy.json'),'utf8').includes('fake-token-testing'))
+  await click('邮件整理')
+  await page.getByText(/example.invalid，/).waitFor()
+  await shot('mail')
+  await page.emulateMedia({colorScheme:'dark'})
+  await shot('night')
+  await click('模型设置')
+  await click('清除配置')
+  await page.getByText('已清除本机代理设置。').waitFor()
+  console.log('protected proxy token and preview passed')
+  await click('科研网站')
+  assert.equal(await page.locator('.site-link').count(),8)
+  await click('添加网站')
+  await page.getByLabel('网站名称').fill('自定义网站')
+  await page.getByLabel('网址',{exact:true}).fill('https://example.invalid/')
+  await click('保存')
+  await page.locator('.site-link').nth(8).waitFor()
+  await click('移除网址')
+  await shot('sites')
+  await page.locator('.site-link').filter({hasText:'ORCID'}).click()
+  await page.waitForTimeout(15000)
+  console.log('webview',await app.evaluate(({ BrowserWindow })=>{
+    const v=BrowserWindow.getAllWindows()[0].contentView.children[0]
+    return v && [v.getBounds(),v.webContents.getURL().split('?')[0],v.webContents.isLoading(),v.webContents.getTitle().slice(0,35)]
+  }))
+  console.log('web status',await page.locator('.lab [role=alert]').allTextContents())
+  await click('全部网站')
+  await page.locator('.lab-sites').waitFor()
+  assert.equal(await app.evaluate(({ BrowserWindow })=>BrowserWindow.getAllWindows()[0].contentView.children.length),0)
+  console.log('8 sites, add/remove, embed lifecycle passed')
+  await click('关闭科研箱')
+  assert.equal(await page.locator('.lab').count(),0)
+} catch(e) {
+  console.error(e.message)
+  await app.windows()[0].screenshot({path:'.agent_tmp/lab-fail.png',scale:'css'})
+  process.exitCode=1
+} finally {
+  await app?.close()
+  await server.close()
+  rmSync(dir, { recursive: true, maxRetries: 3, force: true })
+}

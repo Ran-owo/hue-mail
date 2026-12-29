@@ -1,0 +1,107 @@
+/* 按原图 512 × 512 的轮廓切分两翼和信封折面。 */
+.intro {
+  --flight: 1980ms;
+  --glide: cubic-bezier(.23,.72,.21,1);
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  color: #13264a; overflow: hidden;
+}
+.intro-mark {
+  position: relative; width: clamp(168px, 25vh, 212px); aspect-ratio: 1;
+  perspective: 690px; transform: translateY(-19px);
+  animation: settle var(--flight) var(--glide) both;
+}
+.intro-mark::before {
+  content: ''; position: absolute; inset: -42%; border-radius: 50%;
+  background: radial-gradient(ellipse, #2ddfff47, #368bff24 36%, transparent 69%);
+  animation: refraction var(--flight) ease-in-out both;
+}
+.intro-mark::after {
+  content: ''; position: absolute; inset: 85% 12% 3%; border-radius: 50%;
+  background: radial-gradient(ellipse, #304bea4d, transparent 69%); filter: blur(7px);
+  animation: reflection var(--flight) ease-out both;
+}
+.intro-mark i, .intro-mark b {
+  position: absolute; inset: 0; background: url('../../../handoff-assets/hue-icon-original.png') center / contain no-repeat;
+}
+.intro-mark i { animation: var(--flight) ease-in-out both; will-change: transform, opacity; }
+.intro-mark .left {
+  clip-path: inset(16% 65.5% 16% 7% round 8%);
+  transform-origin: 22% 50%; animation-name: left-wing;
+}
+.intro-mark .right {
+  clip-path: inset(16% 7% 16% 65.5% round 8%);
+  transform-origin: 78% 50%; animation-name: right-wing;
+}
+.intro-mark .fold {
+  clip-path: polygon(8% 32%, 15% 35%, 32% 37%, 50% 38%, 68% 37%, 85% 35%, 92% 32%, 90% 36%, 54% 60%, 50% 62%, 46% 60%, 10% 36%);
+  transform-origin: center 36%; animation-name: fold;
+}
+.intro-mark b {
+  mask: url('../../../handoff-assets/hue-icon-original.png') center / contain no-repeat;
+  animation: join-glass var(--flight) ease-out both;
+}
+.intro-mark b::after {
+  content: ''; position: absolute; inset: 0 -100%; will-change: transform;
+  background: linear-gradient(115deg, transparent 40%, #ccfdff77 47%, #ffffffd9 50%, transparent 57%);
+  animation: polish var(--flight) ease-in-out both;
+}
+.intro strong {
+  position: absolute; top: calc(50% + clamp(62px, 9.4vh, 80px)); font-size: 32px;
+  font-weight: 650; letter-spacing: -1.2px; animation: wordmark var(--flight) var(--glide) both;
+}
+#root:not(:empty) + .intro { animation: reveal-mail 270ms var(--flight) ease-in-out both; }
+@keyframes left-wing {
+  0% { transform: translate3d(-55%, 22%, -220px) rotateZ(-34deg) rotateY(84deg); opacity: 0; }
+  19% { transform: translate3d(-15%, -8%, 46px) rotateZ(-9deg) rotateY(37deg); opacity: 1; }
+  41% { transform: translateX(1.6%) rotateY(-8deg); }
+  52%, 65% { transform: none; opacity: 1; }
+  69%, 100% { opacity: 0; }
+}
+@keyframes right-wing {
+  0%, 5% { transform: translate3d(55%, -22%, -220px) rotateZ(-34deg) rotateY(-84deg); opacity: 0; }
+  24% { transform: translate3d(15%, 8%, 46px) rotateZ(-9deg) rotateY(-37deg); opacity: 1; }
+  43% { transform: translateX(-1.6%) rotateY(8deg); }
+  54%, 65% { transform: none; opacity: 1; }
+  69%, 100% { opacity: 0; }
+}
+@keyframes fold {
+  0%, 24% { transform: translateY(-27%) rotateX(-84deg) scaleX(.08); opacity: 0; }
+  35% { transform: translateY(-13%) rotateX(-62deg) scaleX(.75); opacity: 1; }
+  52% { transform: translateY(1.8%) rotateX(18deg); }
+  62%, 65% { transform: none; opacity: 1; }
+  69%, 100% { opacity: 0; }
+}
+@keyframes join-glass {
+  0%, 48% { opacity: 0; }
+  57% { opacity: 1; }
+  65% { opacity: 1; }
+  82%, 100% { opacity: 1; }
+}
+@keyframes polish {
+  0%, 63% { transform: translate3d(-50%, 0, 0); }
+  94%, 100% { transform: translate3d(50%, 0, 0); }
+}
+@keyframes settle {
+  0%, 47% { transform: translateY(0) scale(.95); }
+  61% { transform: translateY(2px) scale(.92); }
+  78% { transform: translateY(-22px) scale(1.025); }
+}
+@keyframes refraction {
+  0%, 40% { transform: scale(.45); opacity: 0; }
+  66% { opacity: 1; }
+  100% { transform: scale(1.4); opacity: .28; }
+}
+@keyframes reflection {
+  0%, 18% { transform: scaleX(1.6); opacity: 0; }
+  58% { transform: scaleX(.95); opacity: 1; }
+  100% { transform: translateY(8px) scaleX(.76); opacity: .46; }
+}
+@keyframes wordmark {
+  0%, 60% { opacity: 0; transform: translateY(12px) scale(.93); }
+  87%, 100% { opacity: 1; transform: none; }
+}
+@keyframes reveal-mail { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  .intro *, .intro *::before, .intro *::after { animation: none !important; }
+  .intro-mark i, .intro-mark b::after, .intro .petal, .intro .sakura, #root:not(:empty) + .intro { display: none; }
+}

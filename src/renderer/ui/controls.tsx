@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { Check, X, type LucideIcon } from 'lucide-react'
 import { createContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -11,7 +12,7 @@ export function IconButton({ icon: Icon, label, keys, onClick, active, disabled,
   return (
     <button type="button" className={`icon-btn${active ? ' active' : ''}`} aria-label={label} data-tip={keys ? `${label}  ${keys}` : label}
       disabled={disabled} onClick={onClick} onMouseDown={(e) => e.preventDefault()}>
-      <Icon size={size} strokeWidth={1.7} fill={active && label.includes('星标') ? 'currentColor' : 'none'} />
+      <Icon size={size} strokeWidth={1.7} fill={active && label.includes(tr('星标')) ? 'currentColor' : 'none'} />
     </button>
   )
 }
@@ -106,7 +107,7 @@ export function Dialog({ title, width = 420, onClose, children, bare }: {
       onCancel={(e) => { e.preventDefault(); onClose() }} onKeyDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="dialog-inner">
-        {!bare && <header><h2>{title}</h2><IconButton icon={X} label="关闭" onClick={onClose} /></header>}
+        {!bare && <header><h2>{title}</h2><IconButton icon={X} label={tr('关闭')} onClick={onClose} /></header>}
         {children}
       </div>
     </dialog>
@@ -137,7 +138,7 @@ export function Toasts() {
         <div key={t.id} className={`toast ${t.tone}`}>
           <span>{t.text}</span>
           {t.action && <button type="button" onClick={() => { dismiss(t.id); t.action!.run() }}>{t.action.label}</button>}
-          <button type="button" className="toast-x" aria-label="关闭提示" onClick={() => dismiss(t.id)}><X size={14} /></button>
+          <button type="button" className="toast-x" aria-label={tr('关闭提示')} onClick={() => dismiss(t.id)}><X size={14} /></button>
         </div>
       ))}
     </div>

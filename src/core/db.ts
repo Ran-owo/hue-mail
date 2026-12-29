@@ -64,6 +64,31 @@ CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 PRAGMA user_version = 1;
 `
 
+const migrationV2 = `
+CREATE TABLE IF NOT EXISTS research_project_threads (
+  project TEXT NOT NULL,
+  account_id INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE,
+  thread_id INTEGER NOT NULL,
+  linked_at INTEGER NOT NULL,
+  PRIMARY KEY (project, account_id, thread_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS rpt_thread ON research_project_threads (account_id, thread_id);
+CREATE TABLE IF NOT EXISTS research_todos (
+  id INTEGER PRIMARY KEY,
+  account_id INTEGER REFERENCES accounts ON DELETE SET NULL,
+  thread_id INTEGER,
+  project TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  due_at INTEGER,
+  done INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS research_todos_due ON research_todos (done, due_at);
+PRAGMA user_version = 2;
+`
+
 export class Db {
   readonly raw: DatabaseSync
   private depth = 0
@@ -72,7 +97,8 @@ export class Db {
     this.raw = new DatabaseSync(file)
     this.raw.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;')
     const { user_version } = this.get<{ user_version: number }>('PRAGMA user_version')!
-    if (user_version === 0) this.tx(() => this.raw.exec(schema))
+    if (user_version === 0) this.tx(() => { this.raw.exec(schema); this.raw.exec(migrationV2) })
+    else if (user_version < 2) this.tx(() => this.raw.exec(migrationV2))
   }
 
   all<T>(sql: string, ...args: SQLInputValue[]): T[] {

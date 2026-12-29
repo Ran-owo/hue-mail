@@ -2,16 +2,21 @@ import '@fontsource-variable/geist/wght.css'
 import '@fontsource-variable/noto-sans-sc/wght.css'
 import './styles/base.css'
 import './styles/app.css'
+import './styles/intro.css'
 import './styles/overlays.css'
-import { useEffect } from 'react'
+import './styles/glass.css'
+import './styles/research.css'
+import './feedback.ts'
+import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { useLanguage } from './i18n.ts'
 import { api } from './api.ts'
 import { init, run, useStore } from './store.ts'
 import { Composer } from './ui/Composer.tsx'
 import { Toasts } from './ui/controls.tsx'
 import { Login } from './ui/Login.tsx'
 import { Modals } from './ui/Modals.tsx'
-import { Reader } from './ui/Reader.tsx'
+import { DetachedReader, Reader } from './ui/Reader.tsx'
 import { useShortcuts } from './ui/shortcuts.ts'
 import { Sidebar } from './ui/Sidebar.tsx'
 import { ThreadList } from './ui/ThreadList.tsx'
@@ -33,6 +38,12 @@ function badge(n: number): string {
 }
 
 function App() {
+  useLanguage()
+  const [hidden, setHidden] = useState(() => localStorage.getItem('sidebar') === 'hidden')
+  function toggleSidebar() {
+    localStorage.setItem('sidebar', hidden ? 'shown' : 'hidden')
+    setHidden(!hidden)
+  }
   const ready = useStore((s) => s.ready)
   const signedIn = useStore((s) => s.accounts.length > 0)
   const accountId = useStore((s) => s.accountId)
@@ -45,7 +56,11 @@ function App() {
   if (!ready) return null
   return (
     <>
-      {signedIn ? <div className="app"><Sidebar /><ThreadList key={accountId} /><Reader /></div> : <Login />}
+      {signedIn ? <div className={hidden ? 'app sidebar-hidden' : 'app'}>
+        <Sidebar hidden={hidden} />
+        <ThreadList key={accountId} hidden={hidden} toggleSidebar={toggleSidebar} />
+        <Reader />
+      </div> : <Login />}
       <div className={`composers${composers.some((c) => c.mode === 'full') ? ' has-full' : ''}`}>
         {composers.map((c) => <Composer key={c.draft.id} state={c} />)}
       </div>
@@ -56,5 +71,23 @@ function App() {
 }
 
 document.documentElement.classList.toggle('material', location.search.includes('material'))
-run(init)
-createRoot(document.getElementById('root')!).render(<App />)
+
+const intro = document.querySelector('.intro')
+function dismissIntro() {
+  intro?.remove()
+  document.removeEventListener('keydown', dismissIntro)
+}
+intro?.addEventListener('animationend', (event) => {
+  if (event.target === intro) dismissIntro()
+})
+intro?.addEventListener('pointerdown', dismissIntro)
+document.addEventListener('keydown', dismissIntro)
+const root = createRoot(document.getElementById('root')!)
+const threadId = Number(new URLSearchParams(location.search).get('reader'))
+if (threadId) {
+  dismissIntro()
+  root.render(<><DetachedReader threadId={threadId} /><Modals /><Toasts /></>)
+} else {
+  run(init)
+  root.render(<App />)
+}

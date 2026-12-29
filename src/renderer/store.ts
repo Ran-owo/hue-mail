@@ -1,3 +1,4 @@
+import { tr, locale } from './i18n.ts'
 import { create } from 'zustand'
 import {
   defaultSettings,
@@ -14,6 +15,7 @@ export type SettingsTab = 'general' | 'account' | 'rules' | 'templates' | 'short
 export type Modal =
   | { kind: 'settings'; tab: SettingsTab }
   | { kind: 'palette' }
+  | { kind: 'research'; draftId?: string; onFiles?: (files: Draft['attachments']) => void; onBundle?: (res: import('../shared/research.ts').BundleResult) => void; tab?: 'files' | 'todos' | 'mail' | 'sites' | 'model'; site?: string }
   | { kind: 'move'; threadIds: number[] }
   | { kind: 'addAccount' }
   | { kind: 'source'; text: string }
@@ -129,9 +131,13 @@ function onEvent(e: AppEvent): void {
       break
     case 'accounts': run(loadAccounts); break
     case 'status': set((s) => ({ statuses: { ...s.statuses, [e.status.accountId]: e.status } })); break
-    case 'sent': toast('邮件已发送', { ms: 3000 }); break
+    case 'sent': toast(tr('邮件已发送'), { ms: 3000 }); break
     case 'send-failed':
-      toast(e.error, { tone: 'error', action: { label: '查看发件箱', run: () => go('outbox') } })
+      toast(e.error, { tone: 'error', action: { label: tr('查看发件箱'), run: () => go('outbox') } })
+      break
+    case 'open-site':
+      if (get().modal) run(() => api.openExternal(e.url))
+      else openModal({ kind: 'research', tab: 'sites', site: e.url })
       break
     case 'open-thread':
       if (e.accountId !== get().accountId) switchAccount(e.accountId)
@@ -237,7 +243,7 @@ export function act(threadIds: number[], action: Action): void {
     const leaves = !['read', 'unread', 'star', 'unstar'].includes(action.type)
     const result = await api.act(threadIds, action, view)
     if (!result.count) {
-      if (leaves) toast(action.type === 'archive' ? '这些邮件不需要归档' : '没有可以执行此操作的邮件')
+      if (leaves) toast(action.type === 'archive' ? tr('这些邮件不需要归档') : tr('没有可以执行此操作的邮件'))
       return
     }
     if (action.type === 'unread' && openId !== null && threadIds.includes(openId)) closeThread()
@@ -250,9 +256,9 @@ export function act(threadIds: number[], action: Action): void {
         if (next && threadIds.length === 1) openThread(next.threadId)
         else closeThread()
       }
-      const text = `${threadIds.length > 1 ? `${threadIds.length} 个会话` : ''}${doneText[action.type]}`
+      const text = `${threadIds.length > 1 ? `${threadIds.length} ${tr('个会话')} ` : ''}${tr(doneText[action.type] ?? "")}`
       const { undo } = result
-      const id = toast(text, undo === null ? {} : { action: { label: '撤销', run: () => undoAct(undo) } })
+      const id = toast(text, undo === null ? {} : { action: { label: tr('撤销'), run: () => undoAct(undo) } })
       lastUndo = undo === null ? null : { token: undo, toast: id }
     }
     clearSelection()
@@ -265,7 +271,7 @@ function undoAct(token: number): void {
   lastUndo = null
   run(async () => {
     await api.undo(token)
-    toast('已撤销', { ms: 2000 })
+    toast(tr('已撤销'), { ms: 2000 })
   })
 }
 export function undoLast(): void {
@@ -280,8 +286,8 @@ export function trashOrDelete(threadIds: number[]): void {
   if (get().view !== 'trash') return act(threadIds, { type: 'trash' })
   set({
     modal: {
-      kind: 'confirm', title: `永久删除${threadIds.length > 1 ? `这 ${threadIds.length} 个会话` : '这个会话'}？`,
-      body: '服务器上的邮件会一并删除。', submit: '永久删除', run: () => act(threadIds, { type: 'delete' }),
+      kind: 'confirm', title: `${tr('永久删除')} ${threadIds.length > 1 ? `${threadIds.length} ${tr('个会话')}` : tr('这个会话')}?`,
+      body: tr('服务器上的邮件会一并删除。'), submit: tr('永久删除'), run: () => act(threadIds, { type: 'delete' }),
     },
   })
 }
@@ -309,12 +315,29 @@ export function closeComposer(id: string): void {
   set((s) => ({ composers: s.composers.filter((c) => c.draft.id !== id) }))
 }
 
-export async function compose(seed: Partial<Draft> = {}, body = ''): Promise<void> {
+export async function compose(
+  seed: Partial<Draft> = {},
+  body = '',
+  papers?: { project: string; names: string[] },
+  bundle?: { project: string; names: string[] },
+): Promise<void> {
   const { accountId } = get()
   if (!accountId) return
   const sig = signatureOf(accountId)
   const text = body ? body.split(/\r?\n/).map((l) => `<p>${escape(l)}</p>`).join('') : '<p></p>'
-  openComposer({ ...await api.newDraft(accountId), html: text + (sig ? `<p></p>${sig}` : ''), ...seed })
+  const draft = await api.newDraft(accountId)
+  const message = { ...draft, html: text + (sig ? `<p></p>${sig}` : ''), ...seed }
+  if (bundle) {
+    const res = await api.bundlePapers(draft.id, bundle.project, bundle.names)
+    message.attachments = [res.attachment]
+    message.html = res.manifestHtml + (body ? text : '') + (sig ? `<p></p>${sig}` : '')
+    if (!message.subject) message.subject = `${bundle.project} · 课题资料汇总`
+    await api.saveDraft(message)
+  } else if (papers) {
+    message.attachments = await api.attachPapers(draft.id, papers.project, papers.names)
+    await api.saveDraft(message)
+  }
+  openComposer(message)
 }
 
 const prefixed = (prefix: string, subject: string) =>
@@ -353,9 +376,9 @@ export async function send(draft: Draft, sendAt: number | null): Promise<void> {
   closeComposer(draft.id)
   const seconds = get().settings.undoSeconds
   if (sendAt === null && seconds === 0) return
-  toast(sendAt === null ? `${seconds} 秒后发出` : '已安排定时发送', {
+  toast(sendAt === null ? locale === 'zh' ? `${seconds} 秒后发出` : `${tr('发送倒计时')} ${seconds} s` : tr('已安排定时发送'), {
     ms: sendAt === null ? seconds * 1000 - 300 : 6000,
-    action: { label: '撤销', run: () => cancelSend(item.id) },
+    action: { label: tr('撤销'), run: () => cancelSend(item.id) },
   })
 }
 export function cancelSend(outboxId: number): void {
@@ -369,11 +392,11 @@ export const closeModal = () => set({ modal: null })
 export function patchSettings(patch: Partial<Settings>): void {
   run(async () => set({ settings: await api.setSettings(patch) }))
 }
-export const senderLabel = (m: Message) => (get().accounts.some((a) => a.email === m.from.addr) ? '我' : displayName(m.from))
+export const senderLabel = (m: Message) => (get().accounts.some((a) => a.email === m.from.addr) ? tr('我') : displayName(m.from))
 
 export const viewNames: Record<string, string> = {
   inbox: '收件箱', starred: '星标', snoozed: '稍后处理', sent: '已发送', drafts: '草稿', outbox: '发件箱',
   archive: '归档', all: '所有邮件', junk: '垃圾邮件', trash: '已删除',
 }
 export const viewName = (view: View, folders: Folder[]) =>
-  viewNames[view] ?? folders.find((f) => `folder:${f.id}` === view)?.name ?? '文件夹'
+  viewNames[view] ? tr(viewNames[view]) : folders.find((f) => `folder:${f.id}` === view)?.name ?? tr('文件夹')
