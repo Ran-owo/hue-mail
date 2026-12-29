@@ -152,9 +152,11 @@ test('科研箱一键打包 ZIP 支持 UTF-8 中文名与转义附件清单', as
 
 test('引擎自动预置学术邮件模板，支持科研待办与课题会话持久化', async t => {
   const { Engine } = await import('../src/core/engine.ts')
+  // Windows 删除临时目录前必须先关闭 SQLite，清理钩子按注册顺序执行。
+  let engine: InstanceType<typeof Engine> | undefined
+  t.after(() => engine?.shutdown(500))
   const dir = tmp(t)
-  const engine = new Engine({ dir, ...protect, emit: () => {} })
-  t.after(() => engine.shutdown(500))
+  engine = new Engine({ dir, ...protect, emit: () => {} })
 
   const seeded = engine.templates()
   assert.equal(seeded.length, 4)
