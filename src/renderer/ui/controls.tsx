@@ -55,7 +55,7 @@ export function Menu({ state, onClose }: { state: MenuState; onClose: () => void
   const onKey = (e: React.KeyboardEvent) => {
     e.stopPropagation()
     if (e.key === 'Escape') onClose()
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || (e.target as Element).matches('select')) return
     e.preventDefault()
     const all = [...ref.current!.querySelectorAll<HTMLElement>('[role^=menuitem]')]
     const i = all.indexOf(document.activeElement as HTMLElement)

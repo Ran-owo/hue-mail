@@ -29,7 +29,7 @@ function Item({ view, label, icon: Icon, count, quiet, onContextMenu }: {
   const [over, setOver] = useState(false)
   const action: Action | undefined = view.startsWith('folder:') ? { type: 'move', folderId: Number(view.slice(7)) } : dropAction[view]
   return (
-    <button type="button" className={`nav-item${active ? ' active' : ''}${over ? ' over' : ''}`} aria-current={active ? 'page' : undefined}
+    <button type="button" className={`nav-item${active ? ' active' : ''}${over ? ' over' : ''}`} aria-current={active ? 'page' : undefined} title={label}
       onClick={() => go(view)} onContextMenu={onContextMenu}
       onDragOver={(e) => { if (action && e.dataTransfer.types.includes('application/x-hue-threads')) { e.preventDefault(); setOver(true) } }}
       onDragLeave={() => setOver(false)}
@@ -85,7 +85,7 @@ export function Sidebar() {
         <span className="account-text"><b>{account.name}</b><small>{account.email}</small></span>
         <ChevronsUpDown size={14} />
       </button>
-      <button type="button" className="compose-btn" onClick={() => run(() => compose())}><SquarePen size={16} strokeWidth={1.8} />写邮件</button>
+      <button type="button" className="compose-btn" aria-label="写邮件" onClick={() => run(() => compose())}><SquarePen size={16} strokeWidth={1.8} /><span>写邮件</span></button>
       <nav aria-label="邮箱">
         {nav('inbox', counts.inbox)}
         {nav('starred')}

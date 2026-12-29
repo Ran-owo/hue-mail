@@ -95,6 +95,17 @@ export function laterPresets(purpose: 'snooze' | 'send'): Preset[] {
   return out
 }
 
+/** 从今天起连续若干天，at 为当地零点 */
+export function dayOptions(count: number): Preset[] {
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date()
+    d.setHours(0, 0, 0, 0)
+    d.setDate(d.getDate() + i)
+    const date = `${d.getMonth() + 1}月${d.getDate()}日 ${week[d.getDay()]}`
+    return { label: i === 0 ? '今天' : i === 1 ? '明天' : date, at: d.getTime() }
+  })
+}
+
 export function parseAddresses(input: string): Address[] {
   return input.split(/[,;，；、\n]+/).map((s) => s.trim()).filter(Boolean).map((s) => {
     const m = /^"?([^"<]*?)"?\s*<([^<>\s]+)>$/.exec(s)

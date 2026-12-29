@@ -14,7 +14,7 @@
 .menu-item:hover, .menu-item:focus-visible { color: var(--on-accent); background: var(--accent); outline: none; }
 .menu-divider { height: 1px; margin: 5px 10px; background: var(--line); }
 .menu-form { display: flex; gap: 7px; margin-top: 5px; padding: 9px 6px 5px; border-top: 1px solid var(--line); }
-.menu-form input { flex: 1; height: 27px; padding: 0 7px; border: 0; border-radius: 7px; font-size: 13px; background: var(--field); }
+.menu-form select { flex: 1 0 auto; height: 27px; padding: 0 4px; border: 0; border-radius: 7px; font-size: 13px; background: var(--field); }
 .menu-note { max-width: 290px; padding: 4px 10px 6px; font-size: 12px; color: var(--text-3); }
 
 /* 对话框 */
@@ -159,10 +159,11 @@ option { background: var(--raised); color: var(--text); }
 .drop-hint { position: absolute; inset: 8px; z-index: 6; display: grid; place-items: center; border-radius: 10px; font-weight: 600; color: var(--accent-text); border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--surface) 88%, var(--accent)); pointer-events: none; }
 
 /* 提示 */
-.toasts { position: fixed; z-index: 80; left: 20px; bottom: 20px; display: grid; gap: 9px; justify-items: start; }
+.toasts { position: fixed; z-index: 80; left: 14px; bottom: 56px; display: grid; gap: 9px; justify-items: start; }
 .toast { display: flex; align-items: center; gap: 14px; max-width: 460px; min-height: 42px; padding: 9px 10px 9px 17px; border-radius: 12px; color: #f2f5f3; background: rgba(30, 37, 34, 0.96); box-shadow: 0 10px 34px rgba(10, 24, 18, 0.28); animation: rise 0.22s var(--ease); }
 .toast.error { background: #7c2b21; }
 .toast button { flex: none; font-weight: 600; color: #96dcc8; }
 .toast.error button { color: #ffd2ca; }
 .toast .toast-x { display: grid; padding: 4px; color: inherit; opacity: 0.6; }
 .toast .toast-x:hover { opacity: 1; }
+@media (max-width: 1119px) { .toasts { left: 74px; bottom: 16px; } }

@@ -52,7 +52,7 @@
 .filter-btn.on { color: var(--accent-text); background: var(--accent-soft); font-weight: 500; }
 .rows { flex: 1; overflow: hidden auto; padding: 0 8px 16px; }
 .group { padding: 12px 10px 5px; font-size: 12.5px; font-weight: 500; color: var(--text-3); }
-.row { position: relative; display: flex; gap: 11px; padding: 11px 10px; border-radius: 11px; content-visibility: auto; contain-intrinsic-size: auto 84px; }
+.row { scroll-margin-block: 36px 8px; position: relative; display: flex; gap: 11px; padding: 11px 10px; border-radius: 11px; content-visibility: auto; contain-intrinsic-size: auto 84px; }
 .row:hover { background: var(--hover); }
 .row.selected { background: var(--accent-soft); }
 .row.active { background: var(--raised); box-shadow: var(--shadow-1); }
@@ -83,6 +83,7 @@
 .row-files { display: flex; gap: 5px; margin-top: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 75%; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; line-height: 22px; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip svg { flex: none; }
+.chip span { overflow: hidden; text-overflow: ellipsis; }
 .chip:last-child:not(:first-child) { flex: none; }
 .row-star { position: absolute; right: 9px; bottom: 10px; padding: 3px; color: var(--text-3); opacity: 0; }
 .row:hover .row-star, .row-star.on, .row-star:focus-visible { opacity: 1; }
@@ -160,3 +161,20 @@
 .login-form summary { color: var(--accent-text); font-weight: 500; }
 .login-form ol { margin-top: 8px; padding-left: 20px; line-height: 1.75; }
 .servers { display: grid; grid-template-columns: 1fr 84px; gap: 12px; }
+
+/* 窄窗口：侧栏收成图标，给阅读区和系统窗口按钮让出空间 */
+@media (max-width: 1119px) {
+  .app { grid-template-columns: 62px 290px minmax(0, 1fr); }
+  .account { justify-content: center; margin: 0 8px; padding: 6px 0; }
+  .account-text, .account > svg, .compose-btn span, .nav-label, .nav-head span, .nav-empty, .status span { display: none; }
+  .compose-btn { width: 40px; margin: 10px auto 12px; }
+  .sidebar nav { padding: 0 11px 12px; scrollbar-width: none; }
+  .nav-item { position: relative; justify-content: center; padding: 0; }
+  .nav-count { position: absolute; top: 1px; right: 1px; min-width: 15px; padding: 0 3px; border-radius: 8px; font-size: 10px; line-height: 15px; text-align: center; color: var(--on-accent); background: var(--accent); }
+  .nav-count.quiet { display: none; }
+  .nav-head { justify-content: center; margin-top: 8px; padding: 6px 0 0; border-top: 1px solid var(--line); }
+  .sidebar footer { flex-direction: column; padding: 6px 0 10px; }
+  .sidebar footer [data-tip]::after { left: 0; right: auto; }
+  .status { flex: none; }
+  .reader-body { padding-inline: 24px; }
+}

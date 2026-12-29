@@ -66,7 +66,7 @@ const Row = memo(function Row({ item, active, selected, selecting, onMenu }: {
         </div>
         {item.attachments.length > 0 && (
           <div className="row-files">
-            <span className="chip"><Paperclip size={11} />{item.attachments[0]}</span>
+            <span className="chip"><Paperclip size={11} /><span>{item.attachments[0]}</span></span>
             {item.attachments.length > 1 && <span className="chip">+{item.attachments.length - 1}</span>}
           </div>
         )}

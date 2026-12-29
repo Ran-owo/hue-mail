@@ -61,7 +61,8 @@ const set = useStore.setState
 let toastId = 0
 export function toast(text: string, opts: { tone?: Toast['tone']; action?: Toast['action']; ms?: number } = {}): number {
   const id = ++toastId
-  set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, tone: opts.tone ?? 'info', action: opts.action }] }))
+  // 普通提示只留最新一条，错误提示保留到用户看过
+  set((s) => ({ toasts: [...s.toasts.filter((t) => t.tone === 'error').slice(-2), { id, text, tone: opts.tone ?? 'info', action: opts.action }] }))
   setTimeout(() => dismiss(id), opts.ms ?? (opts.tone === 'error' ? 8000 : 5000))
   return id
 }
@@ -250,16 +251,16 @@ export function act(threadIds: number[], action: Action): void {
         else closeThread()
       }
       const text = `${threadIds.length > 1 ? `${threadIds.length} 个会话` : ''}${doneText[action.type]}`
-      lastUndo = result.undo
       const { undo } = result
-      toast(text, undo === null ? {} : { action: { label: '撤销', run: () => undoAct(undo) } })
+      const id = toast(text, undo === null ? {} : { action: { label: '撤销', run: () => undoAct(undo) } })
+      lastUndo = undo === null ? null : { token: undo, toast: id }
     }
     clearSelection()
     await reload()
   })
 }
 
-let lastUndo: number | null = null
+let lastUndo: { token: number; toast: number } | null = null
 function undoAct(token: number): void {
   lastUndo = null
   run(async () => {
@@ -268,7 +269,9 @@ function undoAct(token: number): void {
   })
 }
 export function undoLast(): void {
-  if (lastUndo !== null) undoAct(lastUndo)
+  if (!lastUndo) return
+  dismiss(lastUndo.toast)
+  undoAct(lastUndo.token)
 }
 
 /** 在“已删除/垃圾邮件”里再次删除即为永久删除，需要确认 */
