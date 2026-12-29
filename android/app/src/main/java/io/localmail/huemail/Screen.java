@@ -125,6 +125,7 @@ abstract class Screen extends Activity {
   }
 
   Glass root;
+  Tactile tactile;
   FrameLayout page;
   volatile FrameLayout shade;
   boolean active;
@@ -138,6 +139,7 @@ abstract class Screen extends Activity {
   @Override
   protected void onCreate(Bundle b) {
     super.onCreate(b);
+    tactile = new Tactile(this);
     root = new Glass(this);
     if (Build.VERSION.SDK_INT >= 30) edge();
     if (Build.VERSION.SDK_INT >= 33) newBack();

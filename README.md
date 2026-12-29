@@ -5,7 +5,7 @@ Hue Mail 是面向湖北第二师范学院师生的个人开源邮件客户端�
 | 平台 | 版本 | 使用与开发 |
 | --- | --- | --- |
 | Windows 10/11 x64 | 1.4.1 | [桌面端源码](src/) · [本地构建](#本地开发与构建) |
-| Android 8.0 及以上 | 2.1 | [下载 APK](https://github.com/Ran-owo/hue-mail/releases/download/v2.1/hmail-2.1.apk) · [使用说明与源码](android/) |
+| Android 8.0 及以上 | 2.2 | [下载 APK](https://github.com/Ran-owo/hue-mail/raw/refs/heads/main/android/downloads/hmail-2.2.apk) · [下载源码 ZIP](https://github.com/Ran-owo/hue-mail/raw/refs/heads/main/android/downloads/hmail-Source-2.2.zip) · [使用说明与源码](android/) |
 
 两个客户端分别构建。Android 版支持多账号、离线缓存和新邮件提醒，可以先在登录页预览示例邮件。以下功能和构建说明适用于 Windows 版。
 

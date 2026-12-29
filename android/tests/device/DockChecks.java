@@ -1,0 +1,80 @@
+package io.localmail.huemail;
+import android.app.*;
+import android.content.*;
+import android.os.*;
+import android.view.*;
+import java.util.concurrent.atomic.AtomicReference;
+
+/** Run only on a clean emulator. No network or real account. */
+public final class DockChecks extends Instrumentation {
+  MailActivity a;
+  long start;
+  void require(boolean ok,String word) { if(!ok)throw new AssertionError(word); }
+  void ui(Runnable fn) {
+    AtomicReference<Throwable> error=new AtomicReference<>();
+    runOnMainSync(()->{try{fn.run();}catch(Throwable t){error.set(t);}});
+    if(error.get()!=null)throw new AssertionError(error.get());
+  }
+  void touch(int action,float x,float y) {
+    long now=SystemClock.uptimeMillis();
+    if(action==0)start=now;
+    MotionEvent event=MotionEvent.obtain(start,now,action,x*a.dock.getWidth(),y*a.dock.getHeight(),0);
+    try {a.dock.dispatchTouchEvent(event);} finally {event.recycle();}
+  }
+  void tap(int index) {
+    float x=(index+.5f)/3;
+    touch(0,x,.5f);touch(1,x,.5f);
+  }
+  public void onCreate(Bundle b) {super.onCreate(b);start();}
+  public void onStart(){
+    Bundle outcome=new Bundle();
+    int code=0;
+    try{
+      Context context=getTargetContext();
+      require(!context.getSharedPreferences("account",0).contains("data"),"blank emulator only");
+      a=(MailActivity)startActivitySync(new Intent(context,MailActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+      for(int i=0;i<120;i++){
+        final boolean[] ready={false};ui(()->ready[0]=!a.starting && a.email!=null);
+        if(ready[0])break;
+        SystemClock.sleep(200);
+      }
+      ui(()->{require(!a.starting && a.email!=null,"login");a.startDemo();});
+      SystemClock.sleep(900);
+      ui(()->{
+        require(a.dock.getWidth()>0 && a.dock.getChildCount()==3 && a.demo,"layout");
+        require(a.dock.getChildAt(0).isSelected(),"initial");
+        tap(1);require(a.location.equals(Mailbox.STAR) && a.dock.getChildAt(1).isSelected(),"star");
+        tap(2);require(a.location.equals(Mailbox.ARCH) && a.dock.getChildAt(2).isSelected(),"archive");
+        touch(0,.83f,.5f);touch(2,.48f,.5f);
+        require(a.location.equals(Mailbox.ARCH),"no fetch on preview");
+        touch(2,.16f,.5f);touch(1,.16f,.5f);
+        require(a.location.equals(Mailbox.IN) && a.dock.getChildAt(0).isSelected(),"drag");
+        touch(0,.16f,.5f);touch(2,.81f,.5f);touch(3,.81f,.5f);
+        require(a.location.equals(Mailbox.IN),"cancel");
+        touch(0,.49f,.5f);touch(2,.5f,-.8f);touch(1,.49f,.5f);
+        require(a.location.equals(Mailbox.IN),"out of bounds");
+        tap(2);tap(0);tap(1);tap(0);
+        require(a.location.equals(Mailbox.IN),"retarget");
+        a.toggle(a.visible.get(0));
+        require(a.dock.getVisibility()==View.GONE,"hide during selection");
+        a.leaveSelection();
+        require(a.dock.getVisibility()==View.VISIBLE,"restore after selection");
+        a.drawer();require(a.shade!=null,"drawer");a.dismiss();
+        a.navigate(Mailbox.SENT);
+        for(int i=0;i<3;i++)require(!a.dock.getChildAt(i).isSelected(),"wrong selection in drawer folder");
+        a.applyMode(2);
+        tap(0);require(a.dark && a.location.equals(Mailbox.IN),"dark");
+        a.applyMode(1);
+      });
+      SystemClock.sleep(1150);
+      ui(()->{
+        require(a.list.getTranslationX()==0 && a.list.getAlpha()==1,"page rest");
+        require(a.dock.getChildAt(0).isSelected(),"selection");
+        a.applyMode(0);
+      });
+      outcome.putString("dock","PASS");
+      code=-1;
+    }catch(Throwable t){outcome.putString("failure",t.toString());}
+    finally {if(a!=null)a.finish(); finish(code,outcome);}
+  }
+}

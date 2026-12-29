@@ -14,7 +14,7 @@ import java.util.*;
  * display, account fields, or mail content.
  */
 final class Glass extends FrameLayout {
-  static final int PANEL = 0, LIGHT = 1, BLUE = 2, PAPER = 3, CHIP = 4;
+  static final int PANEL = 0, LIGHT = 1, BLUE = 2, PAPER = 3, CHIP = 4, LIST = 5;
   final float dp;
   private final Paint art =
       new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
@@ -39,6 +39,25 @@ final class Glass extends FrameLayout {
   private final int[] origin = new int[2];
   private final Set<Lens> lenses = Collections.newSetFromMap(new WeakHashMap<Lens, Boolean>());
   private float phase, x, y, tx, ty, contact;
+  private long previousFrame;
+  LiquidDock dock;
+
+  // Each layer samples only the procedural panorama. Never capture a mail row or a password.
+  void refract(Canvas canvas, Paint paint, RectF sample, int[] pos, RectF box, float zoom,
+               float dx, float dy, boolean sharp) {
+    Bitmap texture = sharp ? scene : blur;
+    if (texture == null || frame.isEmpty()) return;
+    sample.set(frame);
+    sample.offset(origin[0] - pos[0],origin[1] - pos[1]);
+    float cx=box.centerX(),cy=box.centerY();
+    sample.set(cx+(sample.left-cx)*zoom,cy+(sample.top-cy)*zoom,
+        cx+(sample.right-cx)*zoom,cy+(sample.bottom-cy)*zoom);
+    sample.offset(dx,dy);
+    paint.setColorFilter(filter);
+    canvas.drawBitmap(texture,null,sample,paint);
+    paint.setColorFilter(null);
+  }
+
   boolean motion = true, reading = false;
 
   Glass(Context c) {
@@ -51,7 +70,7 @@ final class Glass extends FrameLayout {
     Lens l = new Lens(v, radius * dp, kind);
     v.setBackground(l);
     if (kind != LIGHT) lenses.add(l);
-    if (kind == PANEL || kind == BLUE || kind == PAPER) {
+    if (kind == PANEL || kind == BLUE || kind == PAPER || kind == LIST) {
       v.setElevation(dp * (kind == BLUE ? 4f : 7f));
       if (android.os.Build.VERSION.SDK_INT >= 28) {
         v.setOutlineAmbientShadowColor(0xff3153a6);
@@ -160,6 +179,7 @@ final class Glass extends FrameLayout {
   private final Runnable tick =
       () -> {
         if (!motion || !isShown()) return;
+        if (dock != null && dock.isShown()) dock.invalidate();
         for (Lens lens : lenses) {
           if (lens != null && lens.getCallback() != null && lens.view.isShown())
             lens.invalidateSelf();
@@ -181,8 +201,11 @@ final class Glass extends FrameLayout {
     getLocationInWindow(origin);
     boolean animate = motion && ValueAnimator.areAnimatorsEnabled();
     phase = animate ? (SystemClock.uptimeMillis() % 60000) / 60000f * 6.283185f : 0;
-    x += (tx - x) * .19f;
-    y += (ty - y) * .19f;
+    long now = SystemClock.uptimeMillis();
+    float ease = animate ? 1f - (float) Math.exp(-Math.min(72,now-previousFrame)/76f) : 1f;
+    previousFrame = now;
+    x += ((animate ? tx : 0) - x) * ease;
+    y += ((animate ? ty : 0) - y) * ease;
     float l = w * (-.106f + .060f * (float) Math.sin(phase * 4) + x * .034f);
     float t = h * (-.085f + .044f * (float) Math.cos(phase * 3) + y * .025f);
     frame.set(l, t, l + w * 1.212f, t + h * 1.17f);
@@ -261,18 +284,26 @@ final class Glass extends FrameLayout {
           view.getLocationInWindow(pos);
           sample.set(frame);
           sample.offset(origin[0] - pos[0], origin[1] - pos[1]);
-          float dilation = kind == PANEL ? .038f : .018f;
+          float dilation = kind == LIST ? .004f : kind == PANEL ? .038f : .018f;
           sample.inset(-frame.width() * dilation, -frame.height() * dilation);
-          sample.offset(x * 6 * dp, y * 4 * dp);
+          if (kind != LIST) sample.offset(x * 6 * dp, y * 4 * dp);
           p.setColorFilter(filter);
+          if(kind == LIST) {
+            // Let the panorama's curved edges continue through the list, keeping type opaque.
+            c.drawBitmap(scene,null,sample,p);
+            p.setAlpha(66);
+          }
           c.drawBitmap(blur, null, sample, p);
+          p.setAlpha(255);
           p.setColorFilter(null);
         }
         if (night) {
-          if (kind == PAPER) p.setShader(g(0, 0, w, h, 0xf00d192f, 0xe011203b, 0xf2161b35));
+          if(kind==LIST) p.setShader(g(0,0,w,h,0xad0d192f,0x9411203b,0xb4161b35));
+          else if (kind == PAPER) p.setShader(g(0, 0, w, h, 0xf00d192f, 0xe011203b, 0xf2161b35));
           else if (kind == PANEL) p.setShader(g(0, 0, w, h, 0xca233455, 0x98101c36, 0xc522294b));
           else p.setShader(g(0, 0, w, h, 0xd4213454, 0xaf182748, 0xca1c2c4b));
-        } else if (kind == PAPER) p.setShader(g(0, 0, w, h, 0xecffffff, 0xd5ffffff, 0xf6ffffff));
+        } else if(kind==LIST) p.setShader(g(0,0,w,h,0xbeffffff,0xaafaffff,0xbdffffff));
+        else if (kind == PAPER) p.setShader(g(0, 0, w, h, 0xecffffff, 0xd5ffffff, 0xf6ffffff));
         else if (kind == CHIP) p.setShader(g(0, 0, w, h, 0xcdffffff, 0x7af6fbff, 0xbfffffff));
         else p.setShader(g(0, 0, w, h, 0xa9ffffff, 0x66f4faff, 0x80ffffff, 0x9affffff));
       }

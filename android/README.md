@@ -1,10 +1,10 @@
-# hmail 2.1 · Android 校园邮箱
+# hmail 2.2 · Android 校园邮箱
 
-[下载 Android 安装包](https://github.com/Ran-owo/hue-mail/releases/download/v2.1/hmail-2.1.apk) · [下载 2.1 源码包](https://github.com/Ran-owo/hue-mail/releases/download/v2.1/hmail-Source-2.1.zip) · [开发交接说明](hmail-Opus-2.1.md)
+[下载 APK](https://github.com/Ran-owo/hue-mail/raw/refs/heads/main/android/downloads/hmail-2.2.apk) · [下载源码 ZIP](https://github.com/Ran-owo/hue-mail/raw/refs/heads/main/android/downloads/hmail-Source-2.2.zip) · [2.1 历史版本](https://github.com/Ran-owo/hue-mail/releases/tag/v2.1)
 
 > 个人开发的校园邮箱客户端，尚未使用真实校园邮箱账号完成联调。可以先在登录页点「预览收件箱」，无需提供登录信息。
 
-面向 Android 8.0 及以上设备的个人客户端。采用 Android 原生界面和 IMAP、SMTP 直连。无网页套壳、转发服务器、广告或统计组件。学校与腾讯均未参与发布。1.0、1.1 和 1.2 同签名版本可以直接更新。
+面向 Android 8.0 及以上设备的个人客户端。采用 Android 原生界面和 IMAP、SMTP 直连。无网页套壳、转发服务器、广告或统计组件。学校与腾讯均未参与发布。本版基于 2.1，内部版本号为 8。可覆盖安装同签名的 2.1、2.1 回退版和内部版本号为 6 的 3.0。
 
 [返回 Hue Mail 主页](../README.md) · [原创代码采用 MIT 许可证](../LICENSE)
 
@@ -15,6 +15,9 @@
 3. 点右上角 H 可切换已添加的校园账号、设置新邮件提醒、查看缓存选项或退出当前账号。退出将移除这个账号的授权码和本地离线文件，保留服务端邮件。点侧栏的加号可添加学校邮箱。同一应用只为该校配置服务器。
 4. 点“预览收件箱”可使用虚构的示例账号。示例邮件的发送、收藏和移动只在内存中模拟。预览不会连接真实邮箱。
 5. 日间、夜间和跟随系统的选项位于太阳或月亮按钮。按压使用触摸位置、短促下沉、轻微回弹和系统触感反馈。动画服从手机的动画设置。
+6. 底部只保留收件箱、星标和归档。轻触即可切换，也可以沿底栏按住滑动，松手后打开目标页。手指明显移出底栏会取消切换。其他文件夹从左上角菜单打开。
+7. 右上角头像里的「轻触反馈」控制应用触感，实际表现还取决于手机的系统设置和马达。底栏会在操作时短暂请求同分辨率下最高可用的刷新率，最高为 144 Hz，实际由系统决定。
+8. 仅调整邮件列表的背景透光度，正文与写信仍用原来的底色。玻璃层只采样内置背景图，不截取邮件或屏幕。
 
 ## 阅读与整理
 
@@ -40,7 +43,7 @@
 
 ## 开发交接
 
-前端重构和后端测试入口见同目录 hmail-Opus-2.1.md。
+[2.1 后端接入说明](hmail-Opus-2.1.md)仍适用于本版。2.2 的底栏手势与滑块由 LiquidDock 处理，LiquidSurface 绘制玻璃层，Glass 管理共享背景，Press、Spring、Tactile 分别负责按压、回弹计时和轻触反馈。MailActivity 负责切换文件夹和加载结果。新文件夹加载失败时恢复之前的选中项。
 
 ## 本地构建
 
@@ -56,9 +59,21 @@ bash build.sh
 
 ```bash
 python3 tests/test.py
+bash tests/refresh/run.sh
 ```
 
 测试要求 Python 3、JDK 17 或 21、OpenSSL。脚本在临时目录生成仅供本地测试进程使用的证书，在回环地址使用模拟 IMAP 和 SMTP 服务，检查主题、UID、自动已读、草稿、附件、密送、搜索、批量操作与证书主机名校验。它不访问真实邮箱，不修改系统信任库。
+
+动效测试使用受控的帧时间，覆盖 60、120、144 Hz 的点击、拖动、反向切换、取消、归位与刷新率变化。这些数据只用于验证动画计算。真机流畅度和震感需要分别在手机上验证。
+
+在独立空白模拟器验证底栏时，主程序与测试包须通过同一个 SIGN_STORE 和 KEY_PASS 构建。测试只使用本地示例邮箱。
+
+```bash
+bash tests/device/dock.sh
+adb install -r out/hmail-2.2.apk
+adb install -r -t out/hmail-dock-checks.apk
+adb shell am instrument -w io.localmail.huemail.dockchecks/io.localmail.huemail.DockChecks
+```
 
 ## 第三方组件
 
@@ -72,8 +87,10 @@ python3 tests/test.py
 
 透明底的蓝色 H 标志位于 app/src/main/res/drawable-nodpi/hue_mark.png。登录页与自适应桌面图标使用同一资源。带有信封折线的单色版本位于 app/src/main/res/drawable/brand_mono.xml，供支持主题图标的 Android 13 及更新桌面使用。
 
-## 本次交付的安装包校验
+## 2.2 下载校验
 
-安装包的 SHA-256 摘要为 `4add792e9250b130f82899ebc834fe90d6ae1f5256e0ea179cc279620ed59139`。
+安装包的 SHA-256 摘要为 `6bc497da7dbf93f5e7ed89bf18a9c9320feb4c2c8ace6252d0d922ca7597cead`。
 
 签名证书的 SHA-256 指纹为 `fcfc7069b9e3d9d1b75ac81302a695c63e4f2ddb0a96c0cbb4742a2f1545d646`。
+
+源码包的 SHA-256 摘要为 `3acc85d06c459908ebbb37a939a157c8944e4055dd652d3ccdaa78b3677b8d3a`。

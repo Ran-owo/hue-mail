@@ -377,6 +377,9 @@ public final class MailActivity extends Screen {
     currentBody = null;
     detailFace = null;
     detailStar = null;
+    if (pageSlide != null) pageSlide.stop();
+    pageSlide = null;
+    openingFolder = null;
     dock = null;
     refreshButton = null;
     headerCount = null;
@@ -613,6 +616,7 @@ public final class MailActivity extends Screen {
 
   void disconnect() {
     version++;
+    openingFolder = null;
     busy = false;
     Mailbox old = box;
     box = null;
@@ -774,6 +778,22 @@ public final class MailActivity extends Screen {
                   }));
     menuRow(p, "plus", "添加校园邮箱", "", this::addAccount);
     menuRow(p, dark ? "moon" : "sun", "外观", new String[] {"跟随系统", "日间", "夜间"}[mode], this::modes);
+    LinearLayout feedbackRow = block(p, row(), 5);
+    root.coat(feedbackRow,17,Glass.LIGHT);
+    pad(feedbackRow,10,1,1);
+    add(feedbackRow, new Symbol(this,"vibration",ACCENT),25,50);
+    gap(feedbackRow,13);
+    add(feedbackRow,one("轻触反馈",16,NAVY,false),0,AUTO,0,1);
+    Switch feedbackToggle=add(feedbackRow,new Switch(this),AUTO,48);
+    feedbackToggle.setContentDescription("轻触反馈");
+    styleSwitch(feedbackToggle);
+    feedbackToggle.setChecked(tactile.enabled);
+    feedbackToggle.setOnCheckedChangeListener((v,on)->{
+      tactile.enabled=on;
+      getSharedPreferences("appearance",MODE_PRIVATE).edit().putBoolean("touchFeedback",on).apply();
+      if(on)tactile.tick(v,false);
+    });
+    feedbackRow.setOnClickListener(v->feedbackToggle.toggle());
     menuRow(p, "mail", "使用说明", "", this::guide);
     block(
         p,
@@ -958,7 +978,7 @@ public final class MailActivity extends Screen {
         "打开正文会自动标为已读，点信封可改回未读。列表只读取摘要，不改变状态。\n\n"
             + "输入关键字会搜索已加载的邮件，在键盘上点搜索可查当前文件夹的主题和收发件人。\n\n"
             + "右滑可切换已读、星标或移动。左滑可归档、打开更多或移至已删除。长按或点头像多选，顶部可全选当前列表。\n\n"
-            + "星标汇集收件箱和归档。首次归档会按需创建 Archive 文件夹。左上角打开侧栏，点笔形按钮编辑收藏夹。\n\n"
+            + "底部可点按或按住滑动切换，松手后打开对应页面。所有文件夹都在左上角侧栏。点右上角头像可关闭轻触反馈。\n\n星标汇集收件箱和归档。首次归档会按需创建 Archive 文件夹。左上角打开侧栏，点笔形按钮编辑收藏夹。\n\n"
             + "回复和转发只引用可见正文，附件需重新添加。发信前请核对收件人。",
         "知道了",
         () -> {});
@@ -1724,6 +1744,7 @@ public final class MailActivity extends Screen {
 
   @Override
   protected void onDestroy() {
+    if (pageSlide != null) pageSlide.stop();
     disconnect();
     worker.shutdown();
     super.onDestroy();
@@ -1811,8 +1832,28 @@ public final class MailActivity extends Screen {
     data.count = data.items.size();
   }
 
+  LiquidDock dock;
+  final String[] tabKeys = {Mailbox.IN, Mailbox.STAR, Mailbox.ARCH};
+  private String openingFolder;
+  private int displayedTab = -1;
+  private Spring pageSlide;
+
+  int requestedTab(){
+    String target=openingFolder!=null?openingFolder:location;
+    for(int i=0;i<tabKeys.length;i++) if(tabKeys[i].equals(target))return i;
+    return -1;
+  }
+
   void navigate(String key) {
-    if (busy) return;
+    if (busy) {
+      // Only coalesce folder changes. Never replace a send, a flag write or another account's work.
+      if (openingFolder != null) {
+        openingFolder=key;
+        dock.select(requestedTab());
+        status("正在打开"+Mailbox.title(key)+"…");
+      }
+      return;
+    }
     endSwipe();
     if (key.equals(location)) {
       clearFilters();
@@ -1826,40 +1867,53 @@ public final class MailActivity extends Screen {
       return;
     }
     Mailbox b = box;
+    openingFolder=key;
+    dock.select(requestedTab());
     status("正在打开" + Mailbox.title(key) + "…");
     task(
         () -> b.list(key, Mailbox.PAGE),
         p -> {
+          if (superseded(key)) return;
           data = p;
           location = key;
           enterFolder();
           persist();
         },
         e -> {
+          if (superseded(key)) return;
+          dock.select(requestedTab());
           applyFilter(false);
           sheet("无法打开文件夹", problem(e), "知道了", () -> {});
         });
   }
 
-  LinearLayout dock;
-  final String[] tabKeys = {Mailbox.IN, Mailbox.STAR, Mailbox.ARCH, "more"};
+  private boolean superseded(String completed) {
+    String wanted=openingFolder;
+    openingFolder=null;
+    if(wanted==null || wanted.equals(completed)) return false;
+    if(wanted.equals(location)){
+      dock.select(requestedTab());
+      applyFilter(false);
+    } else navigate(wanted);
+    return true;
+  }
 
-  void setSelection() {
-    for (int i = 0; i < tabKeys.length; i++) {
-      LinearLayout tab = (LinearLayout) dock.getChildAt(i);
-      boolean selected =
-          location.equals(tabKeys[i]) || (i == 3 && !Arrays.asList(tabKeys).contains(location));
-      if (selected && tab.getBackground() == null) root.coat(tab, 25, Glass.LIGHT);
-      if (!selected) tab.setBackground(null);
-      int color = selected ? ACCENT : SOFT;
-      Symbol icon = (Symbol) tab.getChildAt(0);
-      icon.ink = color;
-      icon.invalidate();
-      TextView label = (TextView) tab.getChildAt(1);
-      label.setTextColor(color);
-      label.setTypeface(Typeface.create("sans-serif", selected ? Typeface.BOLD : Typeface.NORMAL));
-      tab.setSelected(selected);
+  private void moveList(int direction) {
+    if(pageSlide!=null)pageSlide.stop();
+    final ListView body=list;
+    final TextView heading=title;
+    pageSlide = new Spring(455,.82f,.001f,t->{
+      body.setTranslationX(direction*d(42)*t);
+      body.setTranslationY(direction==0?d(5)*t:0);
+      body.setAlpha(1-.37f*Math.min(1,Math.abs(t)));
+      heading.setTranslationX(direction*d(12)*t);
+    });
+    if (!android.animation.ValueAnimator.areAnimatorsEnabled() || !root.motion){
+      pageSlide.snap(0);
+      return;
     }
+    pageSlide.snap(1);
+    pageSlide.to(0,true);
   }
 
   void enterFolder() {
@@ -1875,18 +1929,13 @@ public final class MailActivity extends Screen {
     query = "";
     limit = Mailbox.PAGE;
     title.setText(Mailbox.title(location));
-    setSelection();
+    int destination=requestedTab();
+    int direction=displayedTab<0 || destination<0 ? 0 : Integer.compare(destination,displayedTab);
+    displayedTab=destination;
+    dock.select(displayedTab);
     search.setText("");
     applyFilter(true);
-    list.animate().cancel();
-    list.setAlpha(.62f);
-    list.setTranslationY(d(5));
-    list.animate()
-        .alpha(1)
-        .translationY(0)
-        .setDuration(195)
-        .setInterpolator(new android.view.animation.DecelerateInterpolator())
-        .start();
+    moveList(direction);
   }
 
   void status(String note) {
@@ -1895,6 +1944,7 @@ public final class MailActivity extends Screen {
 
   @Override
   void paletteChanged() {
+    if(dock!=null)dock.palette();
     if (data != null && list != null) {
       applyFilter(false);
       if (opened != null) avatar(detailFace, opened);
@@ -2074,7 +2124,7 @@ public final class MailActivity extends Screen {
           selectionState();
         });
     contentList = add(pane, column(), FULL, 0, 0, 1);
-    root.coat(contentList, 23, Glass.PAPER);
+    root.coat(contentList, 23, Glass.LIST);
     pad(contentList, 2, 4, 4);
     list = add(contentList, new ListView(this), FULL, 0, 0, 1);
     list.setDivider(null);
@@ -2090,24 +2140,9 @@ public final class MailActivity extends Screen {
     add(foot, new Space(this), FULL, 65);
     list.addFooterView(foot, null, false);
     list.setAdapter(rows);
-    dock = add(pane, row(), FULL, 57, 8, 0);
-    root.coat(dock, 28, Glass.PANEL);
-    pad(dock, 6, 4, 4);
-    String[] labels = {"收件箱", "星标", "归档", "文件夹"}, icons = {"inbox", "star", "archive", "folder"};
-    for (int i = 0; i < tabKeys.length; i++) {
-      String k = tabKeys[i];
-      LinearLayout tab = add(dock, column(), 0, FULL, 0, 1);
-      tab.setGravity(Gravity.CENTER);
-      add(tab, new Symbol(this, icons[i], SOFT), 22, 22);
-      add(tab, center(labels[i], 11, SOFT, false), FULL, AUTO, 2, 0);
-      tap(
-          tab,
-          () -> {
-            if ("more".equals(k)) drawer();
-            else navigate(k);
-          });
-    }
-    setSelection();
+    dock = add(pane, new LiquidDock(this), width(392,18),62,8,0);
+    displayedTab=requestedTab();
+    dock.select(displayedTab);
     floating = row();
     floating.setGravity(Gravity.CENTER);
     pad(floating, 16, 0, 0);
@@ -2119,7 +2154,7 @@ public final class MailActivity extends Screen {
     tap(floating, () -> compose(new Mailbox.Outgoing(), "写邮件"));
     FrameLayout.LayoutParams fab =
         new FrameLayout.LayoutParams(AUTO, d(53), Gravity.BOTTOM | Gravity.END);
-    fab.bottomMargin = d(87);
+    fab.bottomMargin = d(92);
     fab.setMarginEnd(d(22));
     stage.addView(floating, fab);
     list.setOnScrollListener(
@@ -2507,7 +2542,7 @@ public final class MailActivity extends Screen {
               .setDuration(158)
               .setInterpolator(new android.view.animation.DecelerateInterpolator())
               .start();
-          v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+          tactile.tick(v,true);
         }
         return true;
       }
