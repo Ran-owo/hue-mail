@@ -7,8 +7,9 @@ import {
 import { Engine, type ShellMethod } from '../core/engine.ts'
 import type { Api, AppEvent, Settings } from '../shared/types.ts'
 import { openAttachment, printHtml, saveAll, saveAttachment, saveSource } from './files.ts'
+import { PaperLibrary } from './paper-library.ts'
 import { researchApi } from './research.ts'
-import { closeSite } from './research-site.ts'
+import { ResearchWorkspace } from './research-workspace.ts'
 import { parseMailto, passwordProtection } from './windows.ts'
 
 const ui = join(__dirname, 'ui')
@@ -63,7 +64,7 @@ function send(event: AppEvent): void {
   if ((event.type === 'open-thread' || event.type === 'compose') && !accountReady) {
     // 未登录时也保留 mailto，待账户真正加载后再打开写信窗口。
     if (queued.length < 10) queued.push(event)
-  } else if (win && (ready || accountReady)) win.webContents.send('event', event)
+  } else if (win && !win.isDestroyed() && (ready || accountReady)) win.webContents.send('event', event)
 }
 
 function onEvent(event: AppEvent): void {
@@ -80,6 +81,7 @@ function onEvent(event: AppEvent): void {
     n.on('failed', () => notifications.delete(n))
     n.show()
   }
+  if (event.type === 'accounts') workspace.close()
   if (event.type === 'changed' || event.type === 'accounts') {
     for (const reader of readers.values()) reader.webContents.send('event', event)
   }
@@ -129,13 +131,13 @@ function createWindow(hidden: boolean): void {
     }
   })
   w.on('closed', () => {
-    closeSite(w)
+    workspace.close()
     win = null
     ready = false
     accountReady = false
     for (const reader of readers.values()) reader.close()
   })
-  w.webContents.on('did-start-loading', () => { closeSite(w); ready = false; accountReady = false })
+  w.webContents.on('did-start-loading', () => { workspace.close(); ready = false; accountReady = false })
   w.webContents.on('did-finish-load', () => { ready = true })
   w.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.control && !input.alt && !input.shift && input.key.toLowerCase() === 'q') {
@@ -245,8 +247,9 @@ function readerCall(reader: BrowserWindow, threadId: number, method: string, arg
   }
 }
 
+const workspace = new ResearchWorkspace(() => win!, asset('icon.ico'), send)
 const shellApi: Pick<Api, ShellMethod> = {
-  ...researchApi(() => win!, () => engine),
+  ...researchApi(workspace, () => engine),
   openReader,
   async pickFiles(draftId) {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'] })
@@ -275,15 +278,34 @@ const engineMethods = new Set([
   'deleteFolder', 'counts', 'threads', 'thread', 'loadBody', 'act', 'markMessageUnread', 'undo', 'emptyFolder', 'source', 'sync', 'contacts',
   'newDraft', 'getDraft', 'importDraft', 'saveDraft', 'deleteDraft', 'attachPaths', 'attachData', 'attachFromMessage', 'send', 'cancelSend',
   'sendNow', 'outbox', 'rules', 'saveRule', 'deleteRule', 'templates', 'saveTemplate', 'deleteTemplate',
+  'listBookmarks', 'saveBookmark', 'deleteBookmark',
+  'syncStatus', 'syncNow', 'favoriteSenders', 'setFavoriteSender', 'deleteResearchProject',
   'hueSyncStatus', 'setHueSyncEnabled', 'syncResearch', 'researchProjects', 'createResearchProject',
   'researchTodos', 'saveResearchTodo', 'toggleResearchTodo', 'deleteResearchTodo', 'projectThreads', 'linkProjectThread', 'unlinkProjectThread',
   'settings', 'setSettings',
 ])
 
+const researchMethods = new Set([
+  'researchWindow', 'papers', 'importPapers', 'setPapersHidden', 'showPapers', 'projectThreads',
+  'linkProjectThread', 'unlinkProjectThread', 'researchTodos', 'saveResearchTodo', 'toggleResearchTodo',
+  'deleteResearchTodo', 'syncStatus', 'setHueSyncEnabled', 'listJournals', 'searchPapers', 'savePaperPdf',
+  'saveBookmark', 'pinTargetJournal', 'researchConfig', 'configureResearch', 'organizeResearch',
+  'researchWeb', 'siteText', 'openExternal', 'translateText',
+  'revisionSource', 'revisionList', 'saveRevision', 'revisionAttachment', 'revisionReply', 'extractRevisionAI',
+  'parseDeadline', 'researchProjects', 'listBookmarks', 'syncNow',
+])
+
 ipcMain.handle('api', async (e, method: string, args: unknown[]) => {
   if (e.senderFrame !== e.sender.mainFrame) return { error: '拒绝访问' }
   try {
-    if (e.sender !== win?.webContents) {
+    const research = workspace.owns(e.sender)
+    if (research) {
+      if (!researchMethods.has(method) || (method === 'researchWindow' && (args[0] as {kind:string}).kind === 'open'))
+        return { error: '科研箱不支持此操作。' }
+      const accountId = workspace.current()?.accountId
+      if (['revisionList', 'researchProjects', 'listBookmarks', 'syncNow', 'syncStatus', 'setHueSyncEnabled'].includes(method) && args[0] !== accountId)
+        return { error: '请先切换到对应邮箱。' }
+    } else if (e.sender !== win?.webContents) {
       for (const [id, reader] of readers) {
         if (reader.webContents === e.sender) return { value: await readerCall(reader, id, method, args) }
       }
@@ -341,11 +363,14 @@ if (!app.requestSingleInstanceLock()) {
     if (quitting || !engine) return
     e.preventDefault()
     quitting = true
+    workspace.close()
     win?.hide()
     void engine.shutdown().catch(() => {}).finally(() => app.quit())
   })
   void app.whenReady().then(() => {
+    const library = new PaperLibrary(app.getPath('userData'))
     engine = new Engine({
+      capture: e => library.capture(e),
       dir: app.getPath('userData'), emit: onEvent,
       ...passwordProtection(safeStorage), openAuthorization: (url) => shell.openExternal(url),
     })

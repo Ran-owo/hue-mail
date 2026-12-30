@@ -43,11 +43,26 @@ final class HueSyncInterop {
       new HueSync("other@hue.edu.cn",local);
       throw new AssertionError("cross-account read");
     } catch (IllegalStateException expected) {}
+    try {
+      offline.capture("课题","超限.pdf",new byte[HueSync.MAX_CAPTURE+1],null);
+      throw new AssertionError("oversize");
+    } catch (IllegalArgumentException expected) {}
+    try {
+      offline.capture("课题","../越界",new byte[1],null);
+      throw new AssertionError("unsafe path");
+    } catch (IllegalArgumentException expected) {}
     int port = Integer.parseInt(args[1]);
     Properties config = new Properties();
     config.setProperty("mail.imaps.ssl.checkserveridentity", "true");
     config.setProperty("mail.imaps.timeout", "8000");
     config.setProperty("mail.imaps.fetchsize", "131072");
+    if ("verify".equals(args[0])) {
+      byte[] snapshot = Files.readAllBytes(Paths.get("snapshot.eml"));
+      java.util.List<JSONObject> events = HueSync.decodeAll(snapshot, who);
+      check(events.stream().anyMatch(e -> "link".equals(e.optString("kind"))));
+      check(events.stream().anyMatch(e -> "bookmark".equals(e.optString("kind")) && e.isNull("data")));
+      check(HueSync.decodeAll(snapshot, "other@hue.edu.cn").isEmpty());
+    }
     Path state = Paths.get(args[2]);
     HueSync sync =
         new HueSync(
@@ -73,7 +88,7 @@ final class HueSyncInterop {
       check(t.getString("title").equals("返修"));
       check(t.getString("messageId").equals("<Paper@example.org>"));
       check(t.getLong("dueAt") == Instant.parse("2027-05-01T21:00:00Z").toEpochMilli());
-      check(sync.list("bookmark").stream().anyMatch(b -> "W2".equals(b.optString("paperId"))));
+      check(sync.list("bookmark").stream().anyMatch(b -> "W2".equals(b.optString("paperId"))) == args[0].equals("edit"));
       check(sync.list("target").stream().anyMatch(t1 -> "ieee-tii".equals(t1.optString("journalId"))));
       check(
           sync.list("project")
@@ -87,12 +102,21 @@ final class HueSyncInterop {
         sync.link("储能", "<Follow@EXAMPLE.ORG>", false);
         sync.bookmark("储能","手机收藏","https://doi.org/10.1234/PV");
         sync.target("储能","els-jes","Journal of Energy Storage","2352-152X");
-        check(sync.pending()==5);
+        sync.favorite("Lab@EXAMPLE.ORG",true);
+        sync.capture("储能",null,null,"https://example.org/paper");
+        byte[] file = new byte[HueSync.MAX_CAPTURE];
+        new java.util.Random(5).nextBytes(file);
+        file[0] = 42;
+        file[file.length-1] = 99;
+        sync.capture("储能","实测.csv",file,null);
+        check(sync.pending()==8);
         sync.exchange(transport);
         check(sync.pending()==0);
       } else {
         check(t.getBoolean("done"));
         check(sync.list("link").size() == 1);
+        check(sync.list("capture").isEmpty() && sync.list("favorite_sender").isEmpty());
+        check(sync.list("bookmark").size()==1);
       }
     }
   }

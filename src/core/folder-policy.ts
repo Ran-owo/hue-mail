@@ -21,7 +21,7 @@ export function archivePath(
       continue
     const explicit =
       [...f.flags].some((s) => s.toLowerCase() === '\\archive') ||
-      (f.specialUse === '\\Archive' && f.specialUseSource !== 'name')
+      (f.specialUse?.toLowerCase() === '\\archive' && f.specialUseSource !== 'name')
     if (!explicit && f.specialUse && f.specialUseSource !== 'name') continue
     const i = aliases.indexOf(f.name.trim().toLowerCase())
     if (!explicit && i < 0) continue

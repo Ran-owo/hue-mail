@@ -1,5 +1,4 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { AtlasApi } from '../shared/research.ts'
 import type { AppEvent, Bridge } from '../shared/types.ts'
 
 const bridge: Bridge = {
@@ -17,7 +16,12 @@ const bridge: Bridge = {
 }
 contextBridge.exposeInMainWorld('hue', bridge)
 
-const atlas: AtlasApi = {
+const atlas: Window['hueResearch'] = {
+  syncNow:a=>bridge.call('syncNow',a),
+  syncStatus:a=>bridge.call('syncStatus',a),
+  setHueSyncEnabled:(a,on)=>bridge.call('setHueSyncEnabled',a,on),
+  saveBookmark:i=>bridge.call('saveBookmark',i),
+  deleteBookmark:(a,id)=>bridge.call('deleteBookmark',a,id),
   listJournals: () => bridge.call('listJournals'),
   searchPapers: q => bridge.call('searchPapers',q),
   savePaperPdf: p => bridge.call('savePaperPdf',p),

@@ -6,7 +6,6 @@ import { api } from '../api.ts'
 import { act, closeModal, compose, go, openModal, patchSettings, run, setSearch, useStore, viewNames, type Modal } from '../store.ts'
 import { Dialog } from './controls.tsx'
 import { LoginForm } from './Login.tsx'
-import { Research } from './Research.tsx'
 import { Settings } from './Settings.tsx'
 import { askNewFolder, viewIcons } from './Sidebar.tsx'
 import { useDark } from './theme.ts'
@@ -118,7 +117,7 @@ export function Modals() {
   const modal = useStore((s) => s.modal)
   if (!modal) return null
   switch (modal.kind) {
-    case 'research': return <Research modal={modal} />
+    case 'research': return null
     case 'settings': return <Settings tab={modal.tab} />
     case 'palette': return <Palette />
     case 'move': return <MoveTo threadIds={modal.threadIds} />

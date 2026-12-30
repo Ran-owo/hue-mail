@@ -23,11 +23,18 @@ final class ResearchSync {
 
   static void enable(Context c, String a, boolean on) {
     if (!Mailbox.school(a)) throw new IllegalArgumentException("仅支持学校主域邮箱");
-    c.getSharedPreferences(PREF, 0).edit().putBoolean(key(a), on).apply();
+    c.getSharedPreferences(PREF, 0).edit().putBoolean(key(a), on).remove("last:" + key(a)).apply();
+  }
+
+  static String lastProblem(Context c, String a) {
+    String last = c.getSharedPreferences(PREF, 0).getString("last:" + key(a), "");
+    if ("failed".equals(last)) return "上次同步中断，可点「科研同步」重试";
+    if ("more".equals(last)) return "上轮未同步完，可再次同步";
+    return "";
   }
 
   static synchronized void clear(Context c, String a) {
-    c.getSharedPreferences(PREF, 0).edit().remove(key(a)).apply();
+    c.getSharedPreferences(PREF, 0).edit().remove(key(a)).remove("last:" + key(a)).apply();
     new OfflineStore(c, user(a), "hmail.research.").clear();
   }
 
@@ -61,17 +68,19 @@ final class ResearchSync {
             }));
   }
 
-  static void run(Context c, Mailbox box) throws Exception {
+  static synchronized boolean run(Context c, Mailbox box) throws Exception {
     String user = box.syncAccount();
     if (!enabled(c, user)) throw new IllegalStateException("科研同步未开启");
-    access(
-        c,
-        user,
-        s -> {
-          if (!enabled(c, user)) throw new IllegalStateException("科研同步已关闭");
-          s.exchange(new ImapSyncTransport(box));
-          return null;
-        });
+    String result = "failed";
+    try {
+      boolean complete = access(c, user, s ->
+          s.exchange(new ImapSyncTransport(box), () -> enabled(c, user)));
+      result = complete ? "" : "more";
+      return complete;
+    } finally {
+      if (enabled(c, user))
+        c.getSharedPreferences(PREF, 0).edit().putString("last:" + key(user), result).apply();
+    }
   }
 
   static void background(Context c, String a, Mailbox box) {

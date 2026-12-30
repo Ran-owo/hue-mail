@@ -26,7 +26,7 @@ document.addEventListener('pointerdown', (event) => {
   if (!event.isPrimary || event.button !== 0 || reducedMotion.matches || !(event.target instanceof Element)) return
   releasePress()
   const target = event.target.closest<HTMLElement>('button, .row, .login-options select')
-  if (!target || target.matches(':disabled')) return
+  if (!target || target.matches(':disabled, .lab-header nav button')) return
   shiftSky(event)
   if (target.matches('select')) return
 

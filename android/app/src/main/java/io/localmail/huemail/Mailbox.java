@@ -184,7 +184,7 @@ final class Mailbox implements AutoCloseable {
             if (special != null) {
               k = special;
               explicit = ARCH.equals(special);
-              break;
+              if (explicit) break;
             }
           }
       }

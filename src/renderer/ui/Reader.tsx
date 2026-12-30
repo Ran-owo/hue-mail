@@ -1,6 +1,6 @@
 import {
   Archive, ArchiveRestore, BookOpen, ChevronDown, ChevronUp, Clock, Code, Download, Ellipsis, File as FileIcon, FileArchive, FileImage, FileSpreadsheet, FileText, FolderInput,
-  Forward, ImageOff, Mail, Printer, Reply, ReplyAll, Save, ShieldAlert, Star, Trash2, UserPlus,
+  Forward, ImageOff, Mail, Printer, Reply, ReplyAll, Save, ShieldAlert, Star, Trash2, UserPlus, ClipboardList,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Attachment, Message } from '../../shared/types.ts'
@@ -136,6 +136,10 @@ function MessageCard({ message, expanded, onToggle, detached }: { detached: bool
   const trusted = settings.remoteImages === 'always' || settings.trustedSenders.includes(addr)
   const junk = message.folderRole === 'junk'
   const remote = !junk && (trusted || allowed)
+  const canRevise = !detached && !junk && !['trash', 'sent', 'drafts'].includes(message.folderRole ?? '')
+  const revise = () => openModal({ kind: 'research', tab: 'revision', revision: {
+    accountId: message.accountId, threadId: message.threadId, messageRowId: message.id, msgid: message.msgid,
+  } })
 
   const load = () => {
     setError('')
@@ -158,6 +162,7 @@ function MessageCard({ message, expanded, onToggle, detached }: { detached: bool
       { label: tr('回复'), icon: Reply, run: () => run(() => respond(message, 'reply')) },
       { label: tr('全部回复'), icon: ReplyAll, run: () => run(() => respond(message, 'replyAll')) },
       { label: tr('转发'), icon: Forward, run: () => run(() => respond(message, 'forward')) },
+      ...(canRevise ? [{ label: '处理返修', icon: ClipboardList, run: revise }] : []),
       { label: tr('从这封起标为未读'), icon: Mail, divider: true, run: () => run(() => api.markMessageUnread(message.id)) },
       { label: tr('给发件人写信'), icon: UserPlus, run: () => run(() => compose({ to: [message.from] })) },
       { label: tr('打印'), icon: Printer, run: () => run(() => api.print(printDocument([message]))) },
@@ -183,6 +188,7 @@ function MessageCard({ message, expanded, onToggle, detached }: { detached: bool
           </button>
         </div>
         <time onClick={onToggle}>{fullDate(message.date)}</time>
+        {canRevise && <button type="button" className="link revision-entry" onClick={revise}><ClipboardList size={15} />处理返修</button>}
         {!detached && <><IconButton icon={Reply} label={tr('回复')} keys="R" onClick={() => run(() => respond(message, 'reply'))} />
         <IconButton icon={Ellipsis} label={tr('更多')} onClick={more} /></>}
       </header>

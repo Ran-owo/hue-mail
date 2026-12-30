@@ -178,56 +178,75 @@ async function read(res: Response) {
 
 let arxivQueue = Promise.resolve(),
   nextArxiv = 0
-async function spaced<T>(request: () => Promise<T>) {
+async function spaced<T>(request: () => Promise<T>, signal: AbortSignal) {
   const before = arxivQueue
   let release!: () => void
   arxivQueue = new Promise<void>((r) => {
     release = r
   })
   await before
+  let started = false
   try {
+    signal.throwIfAborted()
     if (nextArxiv > Date.now()) await new Promise((r) => setTimeout(r, nextArxiv - Date.now()))
+    signal.throwIfAborted()
+    started = true
     return await request()
   } finally {
-    nextArxiv = Date.now() + 3050
+    if (started) nextArxiv = Date.now() + 3050
     release()
   }
 }
 
 function merge(sets: Paper[][], sort: string, limit: number) {
-  const map = new Map<string, Paper>()
+  const items: Paper[] = []
+  const titleKey = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]/gu, '')
   for (let i = 0; i < limit; i++)
     for (const set of sets) {
       const p = set[i]
       if (!p) continue
-      const key =
-        p.doi ?? p.title.toLowerCase().replace(/[\s\p{P}]/gu, '') + '|' + (p.authors[0] ?? '').toLowerCase()
-      const old = map.get(key)
-      if (!old) map.set(key, p)
+      const title = titleKey(p.title)
+      const index = items.findIndex(old => old.doi && p.doi
+        ? old.doi === p.doi
+        : !!title && titleKey(old.title) === title)
+      if (index < 0) items.push(p)
       else {
+        const old = items[index]
         const base = p.source === 'openalex' ? p : old
-        map.set(key, paper({ ...base, pdfUrl: old.pdfUrl || p.pdfUrl, abstract: old.abstract || p.abstract }))
+        items[index] = paper({ ...base, doi: old.doi || p.doi, pdfUrl: old.pdfUrl || p.pdfUrl, abstract: old.abstract || p.abstract })
       }
     }
-  const items = [...map.values()]
   if (sort === 'date') items.sort((a, b) => (b.year ?? 0) - (a.year ?? 0))
   if (sort === 'cited') items.sort((a, b) => (b.citedByCount ?? -1) - (a.citedByCount ?? -1))
   return items.slice(0, limit)
 }
 
-export function paperSearch(request = fetch, key = process.env.OPENALEX_API_KEY ?? '') {
+export function paperSearch(request = fetch, key = process.env.OPENALEX_API_KEY ?? '', timeoutMs = 9000) {
   const cache = new Map<string, { expires: number; promise: Promise<Paper[]> }>()
   const get = (url: URL, src: Paper['source']) => {
     const id = url.href
     const hit = cache.get(id)
     if (hit && hit.expires > Date.now()) return hit.promise
     if (cache.size >= 40) cache.delete(cache.keys().next().value!)
+    const controller = new AbortController()
+    const { signal } = controller
+    let timer: ReturnType<typeof setTimeout>
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        const error = new Error('检索超时')
+        reject(error)
+        controller.abort(error)
+      }, timeoutMs)
+    })
     const load = async () => {
+      signal.throwIfAborted()
       if (src === 'openalex' && key) url.searchParams.set('api_key', key)
-      const body = await read(await request(url, { redirect: 'error', signal: AbortSignal.timeout(15000) }))
+      const body = await read(await request(url, { redirect: 'error', signal }))
       return src === 'arxiv' ? arxiv(body) : openalex(body)
     }
-    const promise = (src === 'arxiv' ? spaced(load) : load()).catch((err) => {
+    // The time budget includes arXiv queueing, response headers and body.
+    const task = src === 'arxiv' ? spaced(() => Promise.race([load(), deadline]), signal) : load()
+    const promise = Promise.race([task, deadline]).finally(() => clearTimeout(timer)).catch((err) => {
       cache.delete(id)
       throw err
     })
@@ -240,7 +259,7 @@ export function paperSearch(request = fetch, key = process.env.OPENALEX_API_KEY 
       src = q.source ?? 'all',
       sort = q.sortBy ?? 'relevance'
     const issn = str(q.issn).toUpperCase() || journalIssn(name)
-    const year = q.yearFrom,
+    const year = q.yearFrom, end = q.yearTo, minimum = q.minCitations ?? 0,
       limit = q.limit ?? 20
     if (!query && !name && !issn) throw Error('请输入关键词、DOI 或选择期刊。')
     if (
@@ -252,6 +271,8 @@ export function paperSearch(request = fetch, key = process.env.OPENALEX_API_KEY 
       limit < 1 ||
       limit > 50 ||
       (year !== undefined && (!Number.isInteger(year) || year < 1600 || year > 2100)) ||
+      (end !== undefined && (!Number.isInteger(end) || end < (year ?? 1600) || end > 2100)) ||
+      (!Number.isSafeInteger(minimum) || minimum < 0) ||
       (issn && !/^\d{4}-\d{3}[\dX]$/.test(issn))
     )
       throw Error('请检查检索条件、年份与数量。')
@@ -263,12 +284,15 @@ export function paperSearch(request = fetch, key = process.env.OPENALEX_API_KEY 
       encodeURIComponent(
         [name ? 'source:"' + name + '"' : '', query || (!name ? issn : '')].filter(Boolean).join(' '),
       )
+      + (year ? '&as_ylo=' + year : '') + (end ? '&as_yhi=' + end : '')
     if (src !== 'arxiv') {
       const url = new URL('https://api.openalex.org/works'),
         params = url.searchParams
       const filters: string[] = []
       if (issn) filters.push('primary_location.source.issn:' + issn)
       if (year) filters.push('from_publication_date:' + year + '-01-01')
+      if (end) filters.push('to_publication_date:' + end + '-12-31')
+      if (minimum) filters.push('cited_by_count:>' + (minimum - 1))
       if (doi) filters.push('doi:' + doi)
       else if (query) params.set('search', query)
       if (filters.length) params.set('filter', filters.join(','))
@@ -285,7 +309,8 @@ export function paperSearch(request = fetch, key = process.env.OPENALEX_API_KEY 
       })
     }
     if (src !== 'openalex') {
-      if (issn || name) warnings.push('arXiv 无法准确限定期刊。请清除期刊筛选后检索预印本。')
+      if (minimum) warnings.push('arXiv 不提供被引次数，已跳过该来源。')
+      else if (issn || name) warnings.push('arXiv 无法准确限定期刊。请清除期刊筛选后检索预印本。')
       else {
         const url = new URL('https://export.arxiv.org/api/query'),
           p = url.searchParams
@@ -296,7 +321,7 @@ export function paperSearch(request = fetch, key = process.env.OPENALEX_API_KEY 
           .filter(Boolean)
         if (!terms.length) throw Error('请输入有效关键词。')
         let clause = doi ? 'doi:"' + doi + '"' : terms.map((t) => 'all:"' + t + '"').join(' AND ')
-        if (year) clause += ' AND submittedDate:[' + year + '01010000 TO 210012312359]'
+        if (year || end) clause += ' AND submittedDate:[' + (year ?? 1991) + '01010000 TO ' + (end ?? 2100) + '12312359]'
         p.set('search_query', clause)
         p.set('start', '0')
         p.set('max_results', String(limit))
@@ -309,9 +334,10 @@ export function paperSearch(request = fetch, key = process.env.OPENALEX_API_KEY 
     const data = await Promise.allSettled(searches.map((t) => t.task))
     const sets = data.map((r, i) => {
       if (r.status === 'fulfilled')
-        return r.value.filter((p) => (year === undefined || (p.year ?? 0) >= year) && (!doi || p.doi === doi))
+        return r.value.filter((p) => (year === undefined || (p.year ?? 0) >= year) &&
+          (end === undefined || (p.year ?? Infinity) <= end) && (p.citedByCount ?? 0) >= minimum && (!doi || p.doi === doi))
       const limitHit = r.reason instanceof Error && r.reason.message.startsWith('请求额度')
-      warnings.push(searches[i].source + (limitHit ? ' 已限流，请稍后重试。' : ' 检索暂不可用，请稍后重试。'))
+      warnings.push(searches[i].source + (r.reason?.message === '检索超时' ? ' 检索超时，请稍后重试。' : limitHit ? ' 已限流，请稍后重试。' : ' 检索暂不可用，请稍后重试。'))
       return []
     })
     return { items: merge(sets, sort, limit), warnings, scholarUrl }

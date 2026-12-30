@@ -16,7 +16,8 @@
     "start": "npm run build:ui && npm run build:main && electron .",
     "test": "node --test --test-concurrency=1 test/*.test.ts",
     "test:interop": "python3 test/interop.py",
-    "test:local": "node --test --test-isolation=none test/unit.test.ts test/windows.test.ts test/attachment-cache.test.ts test/local-mail.test.ts test/providers.test.ts test/research.test.ts test/worker.test.mjs test/hue-sync.test.ts test/atlas.test.ts",
+    "test:local": "node --test --test-isolation=none test/unit.test.ts test/windows.test.ts test/attachment-cache.test.ts test/local-mail.test.ts test/providers.test.ts test/research.test.ts test/worker.test.mjs test/hue-sync.test.ts test/atlas.test.ts test/paper-search.test.ts test/revision-extract.test.ts test/revision-store.test.ts test/revision-reply.test.ts",
+    "test:revision-ui": "node test/revision-ui.mjs",
     "dist": "npm run build && install-electron && node scripts/dist.mjs"
   },
   "build": {

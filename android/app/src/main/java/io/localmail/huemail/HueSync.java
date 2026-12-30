@@ -21,6 +21,8 @@ final class HueSync {
   private final JSONObject state, records, dirty;
   private final Storage disk;
   static final int MAX_WIRE = 32768;
+  static final int MAX_SNAPSHOT = 3 * 1024 * 1024;
+  static final int MAX_CAPTURE = 10 * 1024 * 1024;
   private static final Pattern UUID_PATTERN =
       Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
   static final Pattern MID = Pattern.compile("^<([^<>\\s@]+)@([^<>\\s@]+)>$");
@@ -93,15 +95,24 @@ final class HueSync {
       for (String k : new String[] {"deviceId", "eventId", "id"})
         if (!UUID_PATTERN.matcher(e.getString(k)).matches()) return false;
       String id = e.getString("id"), kind = e.getString("kind");
-      if (!Arrays.asList("todo", "project", "link", "bookmark", "target").contains(kind)
+      if (!Arrays.asList("todo", "project", "link", "bookmark", "target", "favorite_sender", "capture").contains(kind)
           || !e.has("data")) return false;
-      if (e.isNull("data")) return !"project".equals(kind);
+      if (e.isNull("data")) return !"capture".equals(kind);
       JSONObject d = e.getJSONObject("data");
       String p = d.getString("project");
       if (!field(d, "project", 60)
           || !p.trim().equals(p)
           || p.indexOf(0) >= 0
-          || (!kind.equals("todo") && p.isEmpty())) return false;
+          || (!kind.equals("todo") && !kind.equals("favorite_sender") && p.isEmpty())) return false;
+      if (kind.equals("favorite_sender")) {
+        String sender=d.getString("sender");
+        return sender.length()<=254 && sender.matches("[^\\s@<>]+@[^\\s@<>]+")
+            && sender.equals(sender.toLowerCase(Locale.ROOT)) && stable(who,kind,sender).equals(id);
+      }
+      if (kind.equals("capture")) {
+        if (d.has("url")) return !d.has("content") && d.getString("url").matches("(?i)https://\\S{1,4088}");
+        return field(d,"name",140) && field(d,"content",((MAX_CAPTURE+2)/3)*4);
+      }
       if (kind.equals("project")) return stable(who, kind, p).equals(id);
       if (kind.equals("bookmark"))
         return field(d, "title", 1000)
@@ -147,8 +158,9 @@ final class HueSync {
 
   static byte[] encode(JSONObject e, String account) throws Exception {
     if (!valid(e, account)) throw new IllegalArgumentException("同步记录无效");
-    String body =
-        Base64.getMimeEncoder().encodeToString(e.toString().getBytes(StandardCharsets.UTF_8));
+    boolean capture="capture".equals(e.getString("kind"));
+    JSONObject wire = "link".equals(e.getString("kind")) ? new JSONObject(e.toString()).put("kind","project_thread") : e;
+    String body = Base64.getMimeEncoder().encodeToString(wire.toString().getBytes(StandardCharsets.UTF_8));
     java.text.SimpleDateFormat fmt =
         new java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US);
     fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
@@ -163,33 +175,59 @@ final class HueSync {
             + e.getString("eventId")
             + "@huesync.invalid>\r\n"
             + "Subject: HueSync v1\r\n"
-            + "X-HueSync: 1\r\n"
+            + "X-HueSync: 1\r\nX-Hue-Sync-Version: 1\r\n"
+            + "X-Hue-Sync-Type: " + (capture?"capture":"ops") + "\r\n"
+            + "X-Hue-Device-Id: " + e.getString("deviceId") + "\r\n"
+            + "X-Hue-Updated-At: " + e.getLong("updatedAt") + "\r\n"
             + "MIME-Version: 1.0\r\n"
             + "Content-Type: application/json; charset=utf-8\r\n"
             + "Content-Transfer-Encoding: base64\r\n\r\n"
             + body
             + "\r\n";
     byte[] raw = text.getBytes(StandardCharsets.US_ASCII);
-    if (raw.length > MAX_WIRE) throw new IllegalArgumentException("同步记录过大");
+    if (raw.length > (capture ? 20*1024*1024 : MAX_WIRE)) throw new IllegalArgumentException("同步记录过大");
     return raw;
   }
 
-  static JSONObject decode(byte[] raw, String account) {
-    if (raw.length > MAX_WIRE) return null;
+  private static String header(String headers,String name) {
+    Matcher m=Pattern.compile("(?im)^"+name+":[ \\t]*([^\\r\\n]*)").matcher(headers);
+    return m.find()?m.group(1).trim():"";
+  }
+
+  static List<JSONObject> decodeAll(byte[] raw, String account) {
+    if (raw.length>MAX_SNAPSHOT) return Collections.emptyList();
     try {
-      String[] split = new String(raw, StandardCharsets.US_ASCII).split("\\r?\\n\\r?\\n", 2);
-      if (split.length != 2
-          || !Pattern.compile("(?im)^X-HueSync:\\s*1\\s*$").matcher(split[0]).find()
-          || !Pattern.compile("(?im)^Content-Transfer-Encoding:\\s*base64\\s*$")
-              .matcher(split[0])
-              .find()
-          || !split[1].matches("[a-zA-Z0-9+/=\\r\\n]+")) return null;
-      String json = new String(Base64.getMimeDecoder().decode(split[1]), StandardCharsets.UTF_8);
-      JSONObject e = new JSONObject(json);
-      return valid(e, account) ? e : null;
-    } catch (Exception bad) {
-      return null;
-    }
+      String[] split=new String(raw,StandardCharsets.US_ASCII).split("\\r?\\n\\r?\\n",2);
+      if (split.length!=2 || !"base64".equalsIgnoreCase(header(split[0],"Content-Transfer-Encoding"))
+          || !split[1].matches("[a-zA-Z0-9+/=\\r\\n]+")) return Collections.emptyList();
+      String version=header(split[0],"X-Hue-Sync-Version");
+      boolean legacy=version.isEmpty() && "1".equals(header(split[0],"X-HueSync"));
+      if (!legacy && !"1".equals(version)) return Collections.emptyList();
+      String type=legacy?"ops":header(split[0],"X-Hue-Sync-Type");
+      boolean snapshot="snapshot".equals(type);
+      // Captures are mobile-to-desktop only. Never copy their payload into a second mobile log.
+      if (!snapshot && (!"ops".equals(type) || raw.length>MAX_WIRE)) return Collections.emptyList();
+      JSONObject packet=new JSONObject(new String(Base64.getMimeDecoder().decode(split[1]),StandardCharsets.UTF_8));
+      if (!account.equals(packet.getString("account")) || packet.getInt("v")!=1 ||
+          (!legacy && (!header(split[0],"X-Hue-Device-Id").equals(packet.getString("deviceId"))
+              || !header(split[0],"X-Hue-Updated-At").equals(String.valueOf(packet.getLong("updatedAt"))))))
+        return Collections.emptyList();
+      JSONArray events=snapshot?packet.getJSONArray("events"):new JSONArray().put(packet);
+      if (events.length()>64) return Collections.emptyList();
+      List<JSONObject> result=new ArrayList<>();
+      for(int i=0;i<events.length();i++) {
+        JSONObject event=events.getJSONObject(i);
+        if ("project_thread".equals(event.getString("kind"))) event.put("kind","link");
+        if ("capture".equals(event.getString("kind")) || !valid(event,account)) return Collections.emptyList();
+        result.add(event);
+      }
+      return result;
+    } catch(Exception malformed) { return Collections.emptyList(); }
+  }
+
+  static JSONObject decode(byte[] raw,String account) {
+    List<JSONObject> rows=decodeAll(raw,account);
+    return rows.size()==1?rows.get(0):null;
   }
 
   private void save() throws Exception {
@@ -223,6 +261,21 @@ final class HueSync {
     String id = stable(account, "project", p);
     if (!records.has("project:" + id)) put("project", id, new JSONObject().put("project", p));
     return p;
+  }
+
+  // A sheet or file picker can outlive a sync. Never recreate a removed project or
+  // follow a moved todo into a different destination after the user reviewed it.
+  void requireProject(String name, String todoId) throws Exception {
+    JSONObject project = records.optJSONObject("project:" + stable(account, "project", name));
+    if (project == null || project.isNull("data")
+        || !name.equals(project.getJSONObject("data").getString("project")))
+      throw new IllegalArgumentException("课题不存在或已变动，请重新选择");
+    if (todoId != null) {
+      JSONObject todo = records.optJSONObject("todo:" + todoId);
+      if (todo == null || todo.isNull("data")
+          || !name.equals(todo.getJSONObject("data").getString("project")))
+        throw new IllegalArgumentException("待办已删除或变更课题，请重新打开");
+    }
   }
 
   String todo(
@@ -314,13 +367,63 @@ final class HueSync {
     return result;
   }
 
+  void favorite(String email,boolean on) throws Exception {
+    String sender=email.trim().toLowerCase(Locale.ROOT);
+    put("favorite_sender",stable(account,"favorite_sender",sender),
+        on ? new JSONObject().put("project","").put("sender",sender) : null);
+  }
+
+  static void checkLink(String link) {
+    try {
+      java.net.URI uri = new java.net.URI(link);
+      if ("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
+          && uri.getUserInfo() == null && uri.getPort() <= 65535 && link.length() <= 4096
+          && !Pattern.compile("[\\u202a-\\u202e\\u2066-\\u2069]").matcher(link).find()) return;
+    } catch (java.net.URISyntaxException invalid) { /* Show the same localized hint below. */ }
+    throw new IllegalArgumentException("请填写有效的 HTTPS 链接，不含账号或密码");
+  }
+
+  String capture(String name,String file,byte[] bytes,String link) throws Exception {
+    JSONObject data=new JSONObject();
+    if (link!=null) {
+      checkLink(link);
+      data.put("url",link);
+    } else {
+      if (bytes==null || bytes.length>MAX_CAPTURE) throw new IllegalArgumentException("文件不能超过 10 MiB");
+      if (!safeName(file,140)) throw new IllegalArgumentException("请修改文件名后再试");
+      data.put("name",file).put("content",Base64.getUrlEncoder().encodeToString(bytes));
+    }
+    if (!safeName(name,60)) throw new IllegalArgumentException("课题名不能包含路径或保留字符");
+    String p=project(name);
+    put("capture",UUID.randomUUID().toString(),data.put("project",p));
+    return p;
+  }
+
+  static boolean safeName(String value,int max) {
+    return value!=null && !value.trim().isEmpty() && value.length()<=max &&
+        !value.matches("(?is).*[\\\\/:*?\"<>|\\p{Cntrl}\\u202a-\\u202e\\u2066-\\u2069].*|.*[. ]$|(?:con|prn|aux|nul|com\\d|lpt\\d)(?:\\..*)?");
+  }
+
   int pending() {
     return dirty.length();
   }
 
-  void exchange(SyncTransport transport) throws Exception {
+  int pendingCaptures() {
+    int count = 0;
+    for (Iterator<String> it = dirty.keys(); it.hasNext(); )
+      if (it.next().startsWith("capture:")) count++;
+    return count;
+  }
+
+  boolean exchange(SyncTransport transport) throws Exception {
+    return exchange(transport, () -> true);
+  }
+
+  boolean exchange(SyncTransport transport, java.util.function.BooleanSupplier enabled) throws Exception {
     if (!account.equals(transport.account())) throw new IllegalArgumentException("同步账号不一致");
+    boolean more = false;
     for (int i = 0; i < 8; i++) {
+      if (!enabled.getAsBoolean()) throw new IllegalStateException("科研同步已关闭");
       SyncTransport.Page page = transport.pull(state.getString("cursor"));
       for (JSONObject e : page.events) {
         if (!valid(e, account)) continue;
@@ -332,16 +435,20 @@ final class HueSync {
       }
       state.put("cursor", page.cursor);
       save();
-      if (!page.more) break;
+      more = page.more;
+      if (!more) break;
     }
     List<String> keys = new ArrayList<>();
     Iterator<String> it = dirty.keys();
     while (it.hasNext() && keys.size() < 64) keys.add(it.next());
     for (String key : keys) {
+      if (!enabled.getAsBoolean()) throw new IllegalStateException("科研同步已关闭");
       transport.append(records.getJSONObject(key));
       dirty.remove(key);
+      if (key.startsWith("capture:")) records.remove(key);
     }
     // A crash before this checkpoint can duplicate an append, but never loses an edit.
     save();
+    return !more && pending() == 0;
   }
 }

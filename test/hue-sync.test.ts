@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Db } from '../src/core/db.ts'
 import { ResearchStore } from '../src/core/research-store.ts'
 import {
+  decodeMessage, eventFor, stableId, MAX_CAPTURE, validEvent,
   messageId,
   newer,
   decodeEvent,
@@ -248,7 +249,14 @@ test('旧库升级和二次启动保持待办 UUID、DDL 精度与未启用状�
   initial.raw.exec('DROP TABLE hue_events; DROP TABLE hue_meta; DROP INDEX research_identity;')
   for (const col of ['uuid', 'message_id', 'time_zone', 'deadline_text', 'date_only'])
     initial.raw.exec('ALTER TABLE research_todos DROP COLUMN ' + col)
-  initial.raw.exec('PRAGMA user_version=2')
+  initial.raw.exec(`
+    DROP TABLE research_projects;
+    DROP TABLE hue_ops;
+    DROP TABLE hue_captures;
+    ALTER TABLE research_todos DROP COLUMN deleted;
+    ALTER TABLE research_project_threads DROP COLUMN uuid;
+    ALTER TABLE research_project_threads DROP COLUMN message_id;
+    PRAGMA user_version=2;`)
   initial.run("INSERT INTO accounts(id,email,name,config,secret) VALUES (1,?,'A','{}','')", address)
   initial.run(
     "INSERT INTO research_todos(account_id,project,title,note,due_at,created_at,updated_at) VALUES (1,'课题','校样','原文截止：2027-05-01 17:00 UTC',100,1,2)",
@@ -260,10 +268,21 @@ test('旧库升级和二次启动保持待办 UUID、DDL 精度与未启用状�
   assert.equal(todo.dueAt, Date.parse('2027-05-01T17:00Z'))
   assert.equal(first.status(1).enabled, false)
   assert.equal(first.status(1).pending, 2)
+  // Reopen an early v3 database containing a real event log and pending changes.
+  db.raw.exec(`
+    DROP TABLE research_projects;
+    DROP TABLE hue_ops;
+    DROP TABLE hue_captures;
+    ALTER TABLE research_todos DROP COLUMN deleted;
+    ALTER TABLE research_project_threads DROP COLUMN uuid;
+    ALTER TABLE research_project_threads DROP COLUMN message_id;
+    PRAGMA user_version=3;`)
   db.close()
   db = new Db(file)
   const second = new ResearchStore(db)
   assert.deepEqual(second.todos(), [todo])
+  assert.equal(second.projects(1)[0].uuid, todo.projectUuid)
+  assert.equal(db.get<{user_version:number}>('PRAGMA user_version')?.user_version, 4)
   assert.equal(second.status(1).pending, 2)
   assert.equal(first.device, second.device)
   db.close()
@@ -292,4 +311,138 @@ test('同一个 IMAP 连接连续拉取时重新获取 UIDNEXT', async () => {
   assert(fetched)
   assert.equal(page.cursor, '91:4')
   assert.equal(page.events.length, 0)
+})
+
+test('V3 待办与课题保留删除标记、时区和原文，重启后不会复活', () => {
+  const {db,store}=device()
+  const t=store.save({accountId:1,title:'校样',project:'储能',deadlineText:'2027-05-01 15:20',dueTimezone:'America/New_York'})
+  assert.equal(t.dueAt,Date.parse('2027-05-01T19:20:00Z'))
+  assert.equal(t.dueTimezone,'America/New_York')
+  store.deleteProject(1,t.projectUuid!)
+  store.change(t.id,true)
+  assert.deepEqual(store.projects(1),[])
+  store.change(t.id,null)
+  assert.equal(db.get<{deleted:number}>('SELECT deleted FROM research_todos WHERE uuid=?',t.uuid)?.deleted,1)
+  assert.equal(db.get<{deleted:number}>('SELECT deleted FROM research_projects WHERE uuid=?',t.projectUuid!)?.deleted,1)
+  const again = new ResearchStore(db)
+  assert.deepEqual(again.projects(1),[])
+  assert.deepEqual(again.todos(),[])
+  db.close()
+})
+
+test('双端收藏发件人、删除、旧消息重放及账号隔离', async () => {
+  const a=device(), b=device(), log:HueEvent[]=[]
+  for(const d of [a,b]) d.store.enable(1,true)
+  a.store.setFavoriteSender(1,'MAIL@example.org',true)
+  await a.store.exchange(1,transport(log))
+  await b.store.exchange(1,transport(log))
+  assert.deepEqual(b.store.favoriteSenders(1),['mail@example.org'])
+  assert.deepEqual(b.store.favoriteSenders(2),[])
+  b.store.setFavoriteSender(1,'mail@example.org',false)
+  await b.store.exchange(1,transport(log))
+  log.push(log[0])
+  await a.store.exchange(1,transport(log))
+  assert.deepEqual(a.store.favoriteSenders(1),[])
+  a.db.close(); b.db.close()
+})
+
+test('第 61 条操作触发快照，只在同代 UIDPLUS 回读一致后按 UID 清理', async () => {
+  for (const mode of ['60','ok','noUidPlus','badCopy','newGeneration']) {
+    const {db,store} = device()
+    const id = stableId(address,'favorite_sender','lab@example.org')
+    const deviceId = stableId('test')
+    const count = mode === '60' ? 60 : 61
+    const rows = Array.from({length: count}, (_,i) => ({
+      uid:i+1,
+      source:encodeEvent(eventFor(address,deviceId,'favorite_sender',id,
+        i===60 ? null : {project:'',sender:'lab@example.org'},i+1))
+    }))
+    let snapshot: Buffer | undefined
+    let removed = ''
+    const client = {
+      list: async () => [{name:'HueMail-Sync',path:'HueMail-Sync'}],
+      mailbox: {uidValidity:9n,uidNext:count+1,exists:count},
+      getMailboxLock: async () => ({ release() {} }),
+      capabilities: new Map(mode === 'noUidPlus' ? [] : [['UIDPLUS',true]]),
+      fetchAll: async () => rows,
+      append: async (path:string, source:Buffer, flags:string[]) => {
+        assert.equal(path,'HueMail-Sync')
+        assert.deepEqual(flags,['\\Seen'])
+        snapshot = source
+        return {uid:62, uidValidity:mode === 'newGeneration'?10n:9n}
+      },
+      fetchOne: async () => ({uid:62,source:mode==='badCopy'?rows[0].source:snapshot}),
+      messageDelete: async (range:string,options:unknown) => {
+        assert.deepEqual(options,{uid:true})
+        removed = range
+        return true
+      }
+    }
+    store.enable(1,true)
+    await store.exchange(1,new ImapSyncTransport(address,client as unknown as ImapFlow))
+    assert.equal(!!store.status(1).error,mode==='badCopy',mode)
+    assert.equal(removed,mode==='ok'?rows.map(r=>r.uid).join(','):'')
+    assert.equal(!!snapshot, count>60)
+    if(snapshot) {
+      const packet=decodeMessage(snapshot,address)!
+      assert.equal(packet.type,'snapshot')
+      assert.equal(packet.events.length,1)
+      assert.equal(packet.events[0].data,null)
+      assert.equal(decodeMessage(snapshot,'other@hue.edu.cn'),null)
+    }
+    db.close()
+  }
+})
+
+test('手机速传拒绝越界目录、非 HTTPS 和超限文件，重放不重复落盘',async () => {
+  const make=(data:HueEvent['data'])=> eventFor(address,stableId('mobile'),'capture',stableId('capture'),data,1)
+  const file = (n:number) => make({ project:'课题',name:'数据.csv',content:Buffer.alloc(n).toString('base64') })
+  assert(validEvent(file(MAX_CAPTURE),address))
+  assert(!validEvent(file(MAX_CAPTURE+1),address))
+  assert(!validEvent(make({project:'..',url:'https://example.org'}),address))
+  assert(!validEvent(make({project:'课题',url:'http://example.org'}),address))
+  assert(!validEvent(make({project:'课题',name:'../a.txt',content:'MQ=='}),address))
+  const e = file(48000)
+  const raw=encodeEvent(e)
+  assert.equal(decodeEvent(raw,address)?.data?.name,'数据.csv')
+  assert.equal(decodeMessage(Buffer.from(raw.toString().replace('X-Hue-Sync-Version: 1','X-Hue-Sync-Version: 2')),address),null)
+  const {db} = device()
+  let saves=0
+  const store = new ResearchStore(db,undefined,async () => { saves++; return '数据.csv' })
+  store.enable(1,true)
+  await store.exchange(1,transport([e,e]))
+  assert.equal(store.status(1).error,null)
+  assert.equal(saves,1)
+  db.close()
+})
+
+test('桌面引擎离线收藏与删除按账号隔离，未开启时不触发同步', async t => {
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { Engine } = await import('../src/core/engine.ts')
+  const dir = mkdtempSync(join(tmpdir(), 'hue-bookmark-'))
+  const db = new Db(join(dir, 'mail.db'))
+  db.run("INSERT INTO accounts(id,email,name,config,secret) VALUES (1,?,'A','{}',''),(2,'peer@hue.edu.cn','B','{}','')",address)
+  db.close()
+  const engine = new Engine({
+    dir, emit() {},
+    encrypt() { throw Error('离线测试不应访问密钥') },
+    decrypt() { throw Error('离线测试不应访问密钥') },
+  })
+  t.after(async () => {
+    await engine.shutdown(10)
+    rmSync(dir, { recursive:true, force:true })
+  })
+  const input = {kind:'paper' as const, project:'储能', paperId:'W1', title:'示例', url:'https://example.org/paper', venue:'Science'}
+  await assert.rejects(engine.saveBookmark(input), /选择收藏所属邮箱/)
+  await engine.saveBookmark({...input,accountId:1})
+  const [entry] = await engine.listBookmarks(1,'储能')
+  assert.equal(entry.title,'示例')
+  assert.deepEqual(await engine.listBookmarks(2),[])
+  await assert.rejects(engine.deleteBookmark(2,entry.uuid))
+  await engine.deleteBookmark(1,entry.uuid)
+  assert.deepEqual(await engine.listBookmarks(1),[])
+  assert.equal(engine.syncStatus(1).enabled,false)
+  assert.throws(()=>engine.syncNow(1),/开启科研同步/)
 })

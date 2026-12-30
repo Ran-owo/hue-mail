@@ -21,14 +21,19 @@ const w = {
 const xml =
   '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">' +
   '<entry><id>http://arxiv.org/abs/2501.01234v2</id><title>PV &amp; BESS</title><author><name>Yi</name></author><arxiv:doi>10.1234/pv</arxiv:doi><published>2025-09-13</published></entry></feed>'
-test('前端目录可独立使用，4 组 14 本，ISSN 和入口完整，返回副本', async () => {
+test('前端目录可独立使用，6 组 15 本，ISSN 和入口完整，返回副本', async () => {
   const a = await listJournals()
-  assert.equal(a.length, 4)
+  assert.equal(a.length, 6)
   const entries = a.flatMap((p) => p.journals)
-  assert.equal(new Set(entries.map((e) => e.issn)).size, 14)
+  assert.equal(new Set(entries.map((e) => e.issn)).size, 15)
   const mobile = readFileSync(new URL('../android/app/src/main/res/raw/journals.tsv',import.meta.url),'utf8')
   assert.equal(mobile.trim().replaceAll('\r\n','\n'), entries.map(j => [j.id,j.name,j.issn].join('\t')).join('\n'))
-  for (const j of entries) assert(httpsUrl(j.submissionUrl) && j.checklistTemplate.length)
+  for (const j of entries) {
+    assert(httpsUrl(j.submissionUrl) && j.checklistTemplate.length && j.scopeTags.length)
+    const digits = [...j.issn.replace('-', '')].map(c => c === 'X' ? 10 : Number(c))
+    assert.equal(digits.length, 8)
+    assert.equal(digits.reduce((v, d, i) => v + d * (8 - i), 0) % 11, 0, j.name)
+  }
   a[0].journals.length = 0
   assert((await listJournals())[0].journals.length)
 })

@@ -1,4 +1,4 @@
-import { type BrowserWindow, WebContentsView } from 'electron'
+import { WebContentsView } from 'electron'
 import type { ResearchApi } from '../shared/research.ts'
 import { secureUrl } from './research-proxy.ts'
 
@@ -25,15 +25,15 @@ export async function siteText(expected: number): Promise<string> {
   return text
 }
 
-export function closeSite(win: BrowserWindow) {
+export function closeSite(win: WebContentsView) {
   if (!page) return
   const old = page
   page = undefined
-  if (!win.isDestroyed()) win.contentView.removeChildView(old)
+  if (!win.webContents.isDestroyed()) win.removeChildView(old)
   if (!old.webContents.isDestroyed()) old.webContents.close()
 }
 
-export function siteControl(win: BrowserWindow, ...[action, box, url]: Parameters<ResearchApi['researchWeb']>) {
+export function siteControl(win: WebContentsView, bindKeys: (wc: Electron.WebContents) => void, ...[action, box, url]: Parameters<ResearchApi['researchWeb']>) {
   if (action === 'close') return closeSite(win)
   if (action === 'back') return page?.webContents.navigationHistory.goBack()
   if (action === 'reload') return page?.webContents.reload()
@@ -48,8 +48,9 @@ export function siteControl(win: BrowserWindow, ...[action, box, url]: Parameter
     } })
     page = view
     const wc = view.webContents
+    bindKeys(wc)
     const status = (host: string, warning = '') => {
-      if (page === view && !win.isDestroyed()) win.webContents.send('event', { type: 'research-site', host, warning, revision })
+      if (page === view && !win.webContents.isDestroyed()) win.webContents.send('event', { type: 'research-site', host, warning, revision })
     }
     wc.session.setPermissionCheckHandler(() => false)
     wc.session.setPermissionRequestHandler((_wc, _p, callback) => callback(false))
@@ -86,7 +87,7 @@ export function siteControl(win: BrowserWindow, ...[action, box, url]: Parameter
       if (url.startsWith('https://')) visit(url)
       return { action: 'deny' }
     })
-    win.contentView.addChildView(view)
+    win.addChildView(view)
     visit(address.href)
   }
   page?.setVisible(box.height > 1)

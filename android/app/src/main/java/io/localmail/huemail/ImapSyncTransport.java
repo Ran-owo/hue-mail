@@ -74,15 +74,14 @@ final class ImapSyncTransport implements SyncTransport {
         if (row == null || row.isExpunged()) continue;
         IMAPMessage m = (IMAPMessage) row;
         long uid = f.getUID(m);
-        if (uid <= last || uid > high || m.getSize() > HueSync.MAX_WIRE) continue;
+        if (uid <= last || uid > high || m.getSize() > HueSync.MAX_SNAPSHOT) continue;
         m.setPeek(true);
         try (InputStream in = m.getMimeStream()) {
           ByteArrayOutputStream out = new ByteArrayOutputStream();
           byte[] buf = new byte[4096];
-          for (int n; (n = in.read(buf)) != -1 && out.size() <= HueSync.MAX_WIRE; )
+          for (int n; (n = in.read(buf)) != -1 && out.size() <= HueSync.MAX_SNAPSHOT; )
             out.write(buf, 0, n);
-          JSONObject e = HueSync.decode(out.toByteArray(), user);
-          if (e != null) page.events.add(e);
+          page.events.addAll(HueSync.decodeAll(out.toByteArray(), user));
         }
       }
       return page;

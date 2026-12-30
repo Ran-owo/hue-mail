@@ -8,6 +8,7 @@ import {
 import { api } from './api.ts'
 import { displayName, parseAddresses } from './format.ts'
 import { buildQuote } from './html.ts'
+import type { ResearchTab, RevisionRef } from '../shared/research.ts'
 
 export interface Toast { id: number; text: string; tone: 'info' | 'error'; action?: { label: string; run: () => void } }
 export interface ComposerState { draft: Draft; mode: 'normal' | 'minimized' | 'full' }
@@ -15,7 +16,7 @@ export type SettingsTab = 'general' | 'account' | 'rules' | 'templates' | 'short
 export type Modal =
   | { kind: 'settings'; tab: SettingsTab }
   | { kind: 'palette' }
-  | { kind: 'research'; draftId?: string; onFiles?: (files: Draft['attachments']) => void; onBundle?: (res: import('../shared/research.ts').BundleResult) => void; tab?: 'files' | 'todos' | 'mail' | 'sites' | 'model'; site?: string }
+  | { kind: 'research'; dragged?: boolean; draftId?: string; onFiles?: (files: Draft['attachments']) => void; onBundle?: (res: import('../shared/research.ts').BundleResult) => void; tab?: ResearchTab; site?: string; revision?: RevisionRef }
   | { kind: 'move'; threadIds: number[] }
   | { kind: 'addAccount' }
   | { kind: 'source'; text: string }
@@ -119,6 +120,10 @@ async function loadAccounts(): Promise<void> {
 
 export async function init(): Promise<void> {
   window.hue.on(onEvent)
+  useStore.subscribe((state, prev) => {
+    if (prev.modal?.kind === 'research' && state.modal?.kind !== 'research')
+      run(() => api.researchWindow({ kind: 'hide' }))
+  })
   set({ settings: await api.settings() })
   await loadAccounts()
   set({ ready: true })
@@ -126,6 +131,41 @@ export async function init(): Promise<void> {
 
 function onEvent(e: AppEvent): void {
   switch (e.type) {
+    case 'research-mode':
+      if (e.mode === 'docked') {
+        if (get().modal?.kind !== 'research') set({ modal: { kind: 'research' } })
+      } else if (get().modal?.kind === 'research') closeModal()
+      break
+    case 'research-return': {
+      const action = e.action
+      const picker = get().modal
+      if (e.accountId !== get().accountId) switchAccount(e.accountId)
+      if (action.kind === 'star') {
+        act([action.threadId], { type: action.starred ? 'star' : 'unstar' })
+        break
+      }
+      if (picker?.kind === 'research') closeModal()
+      if (action.kind === 'thread') openThread(action.threadId)
+      if (action.kind === 'move') openModal({kind:'move', threadIds: action.threadIds})
+      if (action.kind === 'compose') run(() => compose({subject: action.subject}, action.body))
+      if (action.kind === 'revision-draft') run(async () => {
+        const draft = await api.getDraft(action.draftId)
+        if (draft.accountId !== e.accountId || draft.accountId !== get().accountId) throw Error('请切回原邮箱，在草稿箱查看返修回复。')
+        openComposer(draft)
+        toast('已生成返修回复草稿。请核对收件人、回复内容和附件后再发送。')
+      })
+      if (action.kind === 'papers') run(async () => {
+        const {project, names, bundle} = action
+        if (picker?.kind === 'research' && picker.draftId) {
+          if (bundle) picker.onBundle?.(await api.bundlePapers(picker.draftId, project, names))
+          else picker.onFiles?.(await api.attachPapers(picker.draftId, project, names))
+        } else {
+          const files = {project, names}
+          await compose({}, '', bundle ? undefined : files, bundle ? files : undefined)
+        }
+      })
+      break
+    }
     case 'changed':
       if (e.accountId === get().accountId) reloadSoon()
       break
@@ -153,6 +193,7 @@ function onEvent(e: AppEvent): void {
 const fresh = { items: [], limit: PAGE, loading: true, hasMore: false, openId: null, messages: [], selected: new Set<number>() }
 
 export function go(view: View): void {
+  if (get().modal?.kind === 'research') closeModal()
   set({ ...fresh, view, search: '', filter: 'all' })
   run(reload)
 }
@@ -170,6 +211,7 @@ export function loadMore(): void {
   run(reload)
 }
 export function switchAccount(accountId: number): void {
+  if (get().modal?.kind === 'research') closeModal()
   set({ ...fresh, accountId, view: 'inbox', search: '', filter: 'all' })
   run(reload)
 }
@@ -323,6 +365,7 @@ export async function compose(
 ): Promise<void> {
   const { accountId } = get()
   if (!accountId) return
+  if (get().modal?.kind === 'research') closeModal()
   const sig = signatureOf(accountId)
   const text = body ? body.split(/\r?\n/).map((l) => `<p>${escape(l)}</p>`).join('') : '<p></p>'
   const draft = await api.newDraft(accountId)
@@ -387,7 +430,15 @@ export function cancelSend(outboxId: number): void {
 
 // —— 其他 ——
 
-export const openModal = (modal: Modal) => set({ modal })
+export function openModal(modal: Modal) {
+  if (modal.kind !== 'research' || !modal.dragged) set({ modal })
+  if (modal.kind !== 'research') return
+  const { accountId, items, openId, selected, settings, view } = get()
+  void api.researchWindow({ kind: 'open', dragged: modal.dragged, context: {
+    accountId, items, openId, selected: [...selected], accent: settings.accent, view,
+    draftId: modal.draftId, tab: modal.tab, site: modal.site, revision: modal.revision,
+  } }).catch(e => { if (get().modal === modal) closeModal(); fail(e) })
+}
 export const closeModal = () => set({ modal: null })
 export function patchSettings(patch: Partial<Settings>): void {
   run(async () => set({ settings: await api.setSettings(patch) }))

@@ -1,6 +1,9 @@
 // Run via python3 test/interop.py. Never contacts a real mail account.
 import assert from 'node:assert/strict'
 import { ImapFlow } from 'imapflow'
+import { PaperLibrary } from '../src/main/paper-library.ts'
+import { encodeSnapshot } from '../src/core/hue-sync.ts'
+import { readFile, writeFile } from 'node:fs/promises'
 import { Db } from '../src/core/db.ts'
 import { ImapSyncTransport } from '../src/core/imap-sync-transport.ts'
 import { ResearchStore } from '../src/core/research-store.ts'
@@ -9,7 +12,8 @@ import { targetJournal } from '../src/main/journal-catalog.ts'
 const [, , phase, port, path] = process.argv
 const account = 'student@hue.edu.cn'
 const db = new Db(path)
-const store = new ResearchStore(db)
+const library = new PaperLibrary(process.cwd())
+const store = new ResearchStore(db,undefined,e=>library.capture(e))
 const client = new ImapFlow({
   host: '127.0.0.1',
   port: Number(port),
@@ -68,7 +72,17 @@ try {
     assert.equal(t.threadId, 57)
     assert.equal(t.messageId, '<Follow@example.org>')
     assert.equal(t.projectUuid, store.projects(1)[0].uuid)
+    assert.deepEqual(store.favoriteSenders(1),['lab@example.org'])
+    const file = await readFile(await library.path('储能','实测.csv'))
+    assert.equal(file.length,10 * 1024 * 1024)
+    assert.equal(file[0],42)
+    assert.equal(file.at(-1),99)
+    assert.equal((await readFile(await library.path('储能','手机链接.txt'),'utf8')).trim(),'https://example.org/paper')
+    store.setFavoriteSender(1,'lab@example.org',false)
+    store.deleteBookmark(1,store.bookmarks(1).find(b=>b.paperId==='W2')!.uuid)
     store.change(t.id, null)
+    const events = db.all<{ event: string }>('SELECT event FROM hue_events WHERE account_id=1').map(r=>JSON.parse(r.event))
+    await writeFile('snapshot.eml', encodeSnapshot(events,account,events[0].deviceId))
     await store.exchange(1, tx)
     assert.equal(store.status(1).error, null)
     assert.equal(store.status(1).pending, 0)

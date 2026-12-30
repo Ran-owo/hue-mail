@@ -3,7 +3,7 @@ import { FolderInput, Settings2, Sparkles, Star } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { groups, type Finding, type ProxyConfig } from '../../shared/research.ts'
 import { api } from '../api.ts'
-import { act, openModal, useStore } from '../store.ts'
+import { run, useStore } from '../store.ts'
 import { IconButton } from './controls.tsx'
 
 const blank: ProxyConfig = { endpoint: '', model: '', hasToken: false }
@@ -60,13 +60,6 @@ export function ModelSettings() {
 // 只在本次运行中保留建议，按账户和会话最近更新时间区分。
 const suggestions = new Map<string, Finding>()
 
-function parseDeadline(raw: string): number | null {
-  const m = raw.match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/)
-  if (!m) return null
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59)
-  return Number.isFinite(d.getTime()) ? d.getTime() : null
-}
-
 export function ResearchMail({ settings, onTodoSaved }: { settings: () => void; onTodoSaved?: () => void }) {
   const { accountId, items, selected, openId } = useStore()
   const [config, setConfig] = useState(blank)
@@ -101,7 +94,7 @@ export function ResearchMail({ settings, onTodoSaved }: { settings: () => void; 
         project: finding.category,
         title: finding.summary || subject,
         note: [finding.next, finding.deadline ? `原文截止：${finding.deadline}` : ''].filter(Boolean).join(' · '),
-        dueAt: parseDeadline(finding.deadline),
+        // 原文由后端解析，无法确定时保留摘录供核对。
       })
       onTodoSaved?.()
     } catch (e) { setError((e as Error).message) }
@@ -114,7 +107,7 @@ export function ResearchMail({ settings, onTodoSaved }: { settings: () => void; 
       </select>
       <button className="btn" disabled={busy} onClick={() => choose(new Set(visible.slice(0, 12).map(t => t.threadId)))}>{tr('选前 12 封')}</button>
       <button className="btn" disabled={busy} onClick={() => choose(new Set())}>{tr('清空选择')}</button>
-      <button className="btn lab-right" disabled={busy || !batch.length} onClick={() => openModal({ kind: 'move', threadIds: batch.map(t => t.threadId) })}><FolderInput size={16} />{tr('移动到…')}</button>
+      <button className="btn lab-right" disabled={busy || !batch.length} onClick={() => run(() => api.researchWindow({kind:'mail', action: { kind: 'move', threadIds: batch.map(t => t.threadId) }}))}><FolderInput size={16} />{tr('移动到…')}</button>
     </div>
     <small>{config.endpoint ? tr('点击整理后，将所选主题和摘要发送至 ') + new URL(config.endpoint).host + tr('，不含附件。') : tr('尚未配置代理。请先在模型设置中保存并测试连接。')} {tr('建议仅保留到退出，请核对原文。')}</small>
     {error && <p role="alert">{error}</p>}
@@ -129,7 +122,10 @@ export function ResearchMail({ settings, onTodoSaved }: { settings: () => void; 
             choose(next)
           }} /><span>{subject || tr('（无主题）')}</span></label>
           {finding && <b className="lab-tag">{tr(finding.category)}</b>}
-          <IconButton icon={Star} label={starred ? tr('取消星标') : tr('加星标')} active={starred} onClick={() => act([threadId], { type: starred ? 'unstar' : 'star' })} />
+          <IconButton icon={Star} label={starred ? tr('取消星标') : tr('加星标')} active={starred} onClick={() => run(async () => {
+            await api.researchWindow({kind:'mail',action:{kind:'star',threadId,starred:!starred}})
+            useStore.setState(s => ({ items: s.items.map(t => t.threadId === threadId ? {...t, starred: !starred} : t) }))
+          })} />
         </div>
         <p className="selectable">{snippet || tr('（无摘要）')}</p>
         {finding && <div className="review-note selectable">

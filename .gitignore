@@ -37,3 +37,11 @@ handoff-assets/*
 HANDOFF.md
 /*.zip
 /*.exe
+
+# Local Android distributions and temporary sync files
+/android/downloads/
+.tmp.drive*
+*.keystore
+*.jks
+*.apk
+*.aab

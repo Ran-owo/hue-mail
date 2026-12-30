@@ -27,7 +27,10 @@ class Fixture(socketserver.StreamRequestHandler):
                 continue
             prefix = f"* {i} FETCH (UID {i} RFC822.SIZE {len(raw)}"
             if "BODY" in fields:
-                start = "<0>" if "<0." in fields else ""
+                partial = re.search(r"<0\.(\d+)>", fields)
+                start = "<0>" if partial else ""
+                if partial:
+                    raw = raw[:int(partial[1])]
                 self.send(prefix + f" BODY[]{start} {{{len(raw)}}}")
                 self.wfile.write(raw)
                 self.send(")")
@@ -56,14 +59,14 @@ class Fixture(socketserver.StreamRequestHandler):
             elif cmd == "CREATE":
                 assert "HueMail-Sync" in args and not self.server.created
                 self.server.created = True
-            elif cmd == "EXAMINE":
+            elif cmd in ("EXAMINE", "SELECT"):
                 assert self.server.created and "HueMail-Sync" in args
                 self.send("* FLAGS (\\Seen)")
                 self.send(f"* {len(log)} EXISTS")
                 self.send("* 0 RECENT")
                 self.send("* OK [UIDVALIDITY 1234] valid")
                 self.send(f"* OK [UIDNEXT {len(log)+1}] next")
-                status = "[READ-ONLY] "
+                status = "[READ-ONLY] " if cmd == "EXAMINE" else "[READ-WRITE] "
             elif cmd == "STATUS":
                 self.send(f'* STATUS "HueMail-Sync" (MESSAGES {len(log)} UIDNEXT {len(log)+1} UIDVALIDITY 1234)')
             elif cmd == "APPEND":
@@ -74,10 +77,26 @@ class Fixture(socketserver.StreamRequestHandler):
                 raw = self.rfile.read(int(size[1]))
                 assert self.rfile.read(2) == b"\r\n"
                 assert b"X-HueSync: 1" in raw and b"test-only" not in raw
+                assert "\\SEEN" in args.upper(), args
+                assert all(x in raw for x in (b"X-Hue-Sync-Version: 1", b"X-Hue-Sync-Type: ", b"X-Hue-Device-Id: ", b"X-Hue-Updated-At: "))
                 log.append(raw)
                 status = f"[APPENDUID 1234 {len(log)}] "
             elif cmd == "UID" and args.upper().startswith("FETCH "):
                 self.fetch(args[6:].upper())
+            elif cmd == "UID" and args.split()[0] in ("STORE", "EXPUNGE"):
+                operation, ranges, *_ = args.split()
+                uids = {uid for r in ranges.split(",")
+                        for uid in range(int(r.split(":")[0]), int(r.split(":")[-1])+1)}
+                assert b"X-Hue-Sync-Type: snapshot" in log[-1]
+                assert uids == {i for i, m in enumerate(log, 1) if b"X-Hue-Sync-Type: ops" in m}
+                if operation == "STORE":
+                    assert "\\Deleted" in args
+                    self.server.marked = uids
+                else:
+                    assert self.server.marked == uids
+                    self.server.expunged = uids
+                    for i in sorted(uids, reverse=True):
+                        self.send(f"* {i} EXPUNGE")
             elif cmd == "FETCH":
                 self.fetch(args.upper())
             elif cmd == "LOGOUT":
@@ -120,18 +139,27 @@ def main(tmp):
             run("node", ROOT / "test/interop.ts", phase, port, tmp / "desktop.db",
                 env={**os.environ, "NODE_EXTRA_CA_CERTS": str(tmp / "test.crt")})
 
-        def android(phase):
+        def android(phase, state="mobile.json"):
             run("java", "-Djavax.net.ssl.trustStore=test.p12", "-Djavax.net.ssl.trustStorePassword=testonly",
-                "-cp", cp, PACKAGE + ".HueSyncInterop", phase, port, tmp / "mobile.json")
+                "-cp", cp, PACKAGE + ".HueSyncInterop", phase, port, tmp / state)
         try:
             desktop("seed")
             assert len(srv.log) == 4
             android("edit")
-            assert len(srv.log) == 9
+            assert len(srv.log) == 12
             desktop("receive")
             android("verify")
-            assert len(srv.log) == 10 and not srv.unexpected
-            print("HueSync v1 TLS round trip passed. 10 APPENDs, 4 independent sessions.")
+            assert len(srv.log) == 15 and not srv.unexpected
+            # Seed duplicates so the desktop sees exactly 61 ops plus two captures.
+            srv.log.extend([srv.log[0]] * 48)
+            desktop("compact")
+            assert len(srv.log) == 64 and len(srv.expunged) == 61
+            assert not srv.unexpected and b"X-Hue-Sync-Type: snapshot" in srv.log[-1]
+            # Fresh phone with no local state, reading a mailbox restored from its snapshot.
+            srv.log = [srv.log[-1]]
+            android("restore", "new-phone.json")
+            assert len(srv.log) == 1 and not srv.unexpected
+            print("HueSync v1 TLS round trip passed. 16 APPENDs, 6 sessions, 10 MiB capture, 61 ops compacted, snapshot restored.")
         except Exception:
             print("\n".join(srv.commands[-35:]))
             raise

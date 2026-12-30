@@ -2,6 +2,7 @@ import type { SQLInputValue } from 'node:sqlite'
 import type {
   Action, ActionResult, Address, Attachment, Counts, Folder, Message, Role, ThreadItem, ThreadPage, ThreadQuery, View,
 } from '../shared/types.ts'
+import { school, reserved } from './folder-policy.ts'
 import type { Db } from './db.ts'
 import { parseSearch, type Condition } from './search.ts'
 
@@ -137,6 +138,8 @@ export function getCounts(db: Db, accountId: number, now = Date.now()): Counts {
     'SELECT folder_id, COUNT(DISTINCT thread_id) AS n FROM messages WHERE account_id = ? AND seen = 0 AND deleted = 0 GROUP BY folder_id', accountId)) {
     folders[r.folder_id] = r.n
   }
+  const email=db.get<{email:string}>('SELECT email FROM accounts WHERE id=?',accountId)?.email
+  if (email && school(email)) for (const f of listFolders(db,accountId)) if (reserved(f.name)) delete folders[f.id]
   const local = (sql: string) => db.get<{ n: number }>(sql, accountId)!.n
   return {
     inbox: unread('inbox'), junk: unread('junk'), snoozed: threads(viewCondition('snoozed', now)),

@@ -1,4 +1,4 @@
-import type { ResearchApi } from './research.ts'
+import type { ResearchApi, BookmarkApi } from './research.ts'
 
 export interface Address {
   name: string
@@ -223,6 +223,9 @@ export interface SyncStatus {
 }
 
 export type AppEvent =
+  | { type: 'research-init'; context: import('./research.ts').ResearchContext }
+  | { type: 'research-mode'; mode: 'docked' | 'detached' | 'closed'; fullscreen: boolean }
+  | { type: 'research-return'; accountId: number; action: import('./research.ts').ResearchReturn }
   | { type: 'open-site'; url: string }
   | { type: 'research-site'; host: string; warning: string; revision: number }
   | { type: 'changed'; accountId: number }
@@ -234,7 +237,7 @@ export type AppEvent =
   | { type: 'open-thread'; accountId: number; threadId: number }
   | { type: 'compose'; to: string; subject: string; body: string; cc: string }
 
-export interface Api extends ResearchApi {
+export interface Api extends ResearchApi, BookmarkApi {
   accounts(): Account[]
   statuses(): SyncStatus[]
   addAccount(input: AccountInput): Promise<Account>
@@ -274,6 +277,11 @@ export interface Api extends ResearchApi {
   templates(): Template[]
   saveTemplate(template: Template): void
   deleteTemplate(id: number): void
+  syncStatus(accountId:number): import('./research.ts').HueSyncStatus
+  syncNow(accountId:number): void
+  favoriteSenders(accountId:number): string[]
+  setFavoriteSender(accountId:number, address:string, on:boolean): void
+  deleteResearchProject(accountId:number, uuid:string): void
   hueSyncStatus(accountId: number): import('./research.ts').HueSyncStatus
   setHueSyncEnabled(accountId: number, enabled: boolean): import('./research.ts').HueSyncStatus
   syncResearch(accountId: number): void

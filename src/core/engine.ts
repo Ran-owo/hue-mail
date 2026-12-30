@@ -23,6 +23,7 @@ import { applyAction, getCounts, getMessage, listFolders, listThreads, threadMes
 
 export interface EngineOptions {
   dir: string
+  capture?: (e:import('./hue-sync.ts').HueEvent)=>Promise<string>
   openAuthorization?(url: string): Promise<void>
   encrypt(plain: string): string
   decrypt(secret: string): string
@@ -45,13 +46,21 @@ export class Engine implements CoreApi {
   private readonly sender: Sender
   private readonly syncs = new Map<number, AccountSync>()
   private readonly attachmentCache: AttachmentCache
+  private readonly researchTimers = new Map<number,NodeJS.Timeout>()
   private snoozeTimer: NodeJS.Timeout | null = null
 
   constructor(opts: EngineOptions) {
     this.opts = opts
     mkdirSync(opts.dir, { recursive: true })
     this.db = new Db(join(opts.dir, 'mail.db'))
-    this.research = new ResearchStore(this.db)
+    this.research = new ResearchStore(this.db, a => {
+      if (!this.syncs.has(a) || !this.research.status(a).enabled) return
+      clearTimeout(this.researchTimers.get(a))
+      this.researchTimers.set(a,setTimeout(()=>{
+        this.researchTimers.delete(a)
+        this.syncs.get(a)?.request()
+      },4000))
+    },opts.capture)
     this.attachmentCache = new AttachmentCache(this.db, opts.dir)
     this.draftStore = new Drafts(this.db, join(opts.dir, 'drafts'), async (id, part) => {
       const { data, meta } = await this.attachment(id, part)
@@ -73,6 +82,8 @@ export class Engine implements CoreApi {
 
   /** 退出前尽量把刚做的操作写回服务器；没写完的留在数据库里，下次启动继续。 */
   async shutdown(timeout = 4000): Promise<void> {
+    for (const timer of this.researchTimers.values()) clearTimeout(timer)
+    this.researchTimers.clear()
     if (this.snoozeTimer) clearInterval(this.snoozeTimer)
     this.db.run('UPDATE messages SET hold_until = 0 WHERE hold_until > 0')
     const dirty = this.db.all<{ account_id: number }>(
@@ -110,7 +121,7 @@ export class Engine implements CoreApi {
   private startSync(accountId: number): void {
     const sync = new AccountSync(this.db, accountId, () => this.credentials(accountId), {
       research: async client => {
-        if (!this.research.status(accountId).enabled) return
+        if (this.researchTimers.has(accountId) || !this.research.status(accountId).enabled) return
         const account = this.account(accountId)
         if (!school(account.email) || account.imapHost.toLowerCase() !== 'imap.exmail.qq.com' || !account.imapSecure || account.imapPort !== 993) return
         await this.research.exchange(accountId, new ImapSyncTransport(account.email, client))
@@ -252,6 +263,8 @@ export class Engine implements CoreApi {
   }
 
   async removeAccount(id: number): Promise<void> {
+    clearTimeout(this.researchTimers.get(id))
+    this.researchTimers.delete(id)
     await this.syncs.get(id)?.stop()
     this.syncs.delete(id)
     for (const d of this.db.all<{ id: string }>('SELECT id FROM drafts WHERE account_id = ?', id)) this.draftStore.remove(d.id)
@@ -275,7 +288,8 @@ export class Engine implements CoreApi {
 
   folders(accountId: number): Folder[] {
     const counts = getCounts(this.db, accountId).folders
-    return listFolders(this.db, accountId).map((f) => ({ ...f, unread: counts[f.id] ?? 0 }))
+    const campus = school(this.account(accountId).email)
+    return listFolders(this.db, accountId).filter(f => !campus || !reserved(f.name)).map((f) => ({ ...f, unread: counts[f.id] ?? 0 }))
   }
 
   counts(accountId: number): Counts {
@@ -631,6 +645,31 @@ export class Engine implements CoreApi {
 
   // —— 科研待办与课题会话关联 ——
 
+  async listBookmarks(accountId: number, project?: string) {
+    return this.research.bookmarks(accountId, project)
+  }
+
+  async saveBookmark(input: import('../shared/research.ts').BookmarkInput) {
+    const accounts = this.accounts()
+    const a = input.accountId ?? (accounts.length === 1 ? accounts[0].id : undefined)
+    if (!a || input.kind !== 'paper') throw Error('请先选择收藏所属邮箱。')
+    this.research.bookmark(a, input.project, {
+      id: input.paperId || input.doi || input.url,
+      title: input.title,
+      doi: input.doi,
+      landingUrl: input.url,
+    })
+  }
+
+  async deleteBookmark(accountId: number, uuid: string) {
+    this.research.deleteBookmark(accountId, uuid)
+  }
+
+  syncStatus(a:number) { return this.hueSyncStatus(a) }
+  syncNow(a:number) { this.syncResearch(a) }
+  favoriteSenders(a:number) { return this.research.favoriteSenders(a) }
+  setFavoriteSender(a:number,address:string,on:boolean) { this.research.setFavoriteSender(a,address,on) }
+  deleteResearchProject(a:number,uuid:string) { this.research.deleteProject(a,uuid) }
   hueSyncStatus(a:number) { return this.research.status(a) }
   setHueSyncEnabled(a:number, on:boolean) {
     const user = this.account(a)
@@ -641,6 +680,8 @@ export class Engine implements CoreApi {
     return status
   }
   syncResearch(a:number) {
+    clearTimeout(this.researchTimers.get(a))
+    this.researchTimers.delete(a)
     if (!this.research.status(a).enabled) throw Error('请先开启科研同步。')
     this.sync(a)
   }

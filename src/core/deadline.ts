@@ -46,15 +46,16 @@ export function parseDeadline(input: string, fallback = 'Asia/Shanghai'): Deadli
 export function deadlineFor(input: {
   deadlineText?: string
   dueAt?: number | null
+  dueTimezone?: string
   timeZone?: string
   note?: string
 }) {
-  // Compatibility with 1.4.1: ResearchMail still sends a lossy local 23:59 timestamp.
+  // Older clients may have stored a lossy 23:59 timestamp alongside the original excerpt.
   const legacy = input.note?.match(/(?:^| · )原文截止[：:]\s*(.*)$/u)?.[1]
   const raw = input.deadlineText ?? legacy
   if (raw) {
     try {
-      return parseDeadline(raw, input.timeZone)
+      return parseDeadline(raw, input.dueTimezone ?? input.timeZone)
     } catch {
       if (input.deadlineText !== undefined) throw Error('截止时间无效或有歧义，请指定完整时间和时区。')
       return { raw: raw.slice(0, 160), dueAt: null, timeZone: null, dateOnly: false }
@@ -66,7 +67,7 @@ export function deadlineFor(input: {
   return {
     raw: '',
     dueAt,
-    timeZone: dueAt === null ? null : zoneId(input.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone),
+    timeZone: dueAt === null ? null : zoneId(input.dueTimezone || input.timeZone || 'Asia/Shanghai'),
     dateOnly: false,
   }
 }

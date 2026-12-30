@@ -1,7 +1,9 @@
 package io.localmail.huemail;
 
 import java.time.*;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.*;
 
 final class Deadline {
@@ -11,6 +13,19 @@ final class Deadline {
   private static final Pattern DATE =
       Pattern.compile(
           "^(\\d{4})[-/.年](\\d{1,2})[-/.月](\\d{1,2})日?(?:[T\\s]+(\\d{1,2}):(\\d\\d)(?::(\\d\\d))?)?\\s*(.*)$");
+  private static final DateTimeFormatter CLOCK =
+      DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT);
+
+  // Use the saved instant, not the phone's zone or a second parse of the original text.
+  static String display(long dueAt, String zone) {
+    ZonedDateTime time = Instant.ofEpochMilli(dueAt).atZone(ZoneId.of(zone));
+    String offset = time.getOffset().getId();
+    String suffix = "UTC" + (offset.equals("Z") ? "" : offset);
+    if (zone.equals("Asia/Shanghai")) suffix = "北京时间 · " + suffix;
+    else if (zone.equals("-12:00")) suffix = "AoE · " + suffix;
+    else if (zone.contains("/")) suffix = zone + " · " + suffix;
+    return CLOCK.format(time) + "  " + suffix;
+  }
 
   static String zone(String name) {
     String z = name.trim();

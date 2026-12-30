@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { translations } from '../src/renderer/translations.ts'
 import { detectLanguage, languages } from '../src/shared/languages.ts'
+import { Db } from '../src/core/db.ts'
+import { ResearchStore } from '../src/core/research-store.ts'
 import { PaperLibrary } from '../src/main/paper-library.ts'
 import { researchProxy, secureUrl } from '../src/main/research-proxy.ts'
 
@@ -173,4 +175,56 @@ test('引擎自动预置学术邮件模板，支持科研待办与课题会话�
   assert.equal(engine.researchTodos('毕业论文')[0].done, true)
   engine.deleteResearchTodo(todo.id)
   assert.equal(engine.researchTodos().length, 0)
+})
+
+test('移除仅影响本机课题列表，重启后保持，支持单个与批量恢复', async t => {
+  // Windows 需要先关闭 SQLite，再执行 tmp 注册的目录清理。
+  let db: Db
+  t.after(() => db?.close())
+  const dir = tmp(t)
+  const dbFile = join(dir, 'test.db')
+  db = new Db(dbFile)
+  let store = new ResearchStore(db)
+  let lib = new PaperLibrary(dir, () => store)
+  const source = join(dir, '论文.pdf')
+  writeFileSync(source, '原文件')
+  for (const name of ['论文.pdf', '图表.pdf']) await lib.add('甲', name, source)
+  await lib.add('乙', '论文.pdf', source)
+  const files = (await lib.list('甲')).files
+  const ids = files.map(f => f.fileId)
+  const removed = await lib.setHidden('甲', ids, true)
+  assert.equal(removed.files.length, 0)
+  assert.deepEqual(removed.hiddenFiles, files)
+  assert.equal(readFileSync(source, 'utf8'), '原文件')
+  for (const f of files) assert.equal(readFileSync(await lib.path('甲', f.name), 'utf8'), '原文件')
+  assert.equal((await lib.list('乙')).files.length, 1)
+  db.close()
+  db = new Db(dbFile)
+  store = new ResearchStore(db)
+  lib = new PaperLibrary(dir, () => store)
+  assert.equal((await lib.list('甲')).files.length, 0)
+  assert.equal((await lib.setHidden('甲', [ids[0]], false)).files.length, 1)
+  await lib.setHidden('甲', [ids[0]], true)
+  assert.deepEqual((await lib.setHidden('甲', ids, false)).files, files)
+})
+
+test('移除标记不会隐藏同名替换文件，也不能跨课题操作', async t => {
+  const dir = tmp(t)
+  const db = new Db(':memory:')
+  t.after(() => db.close())
+  const store = new ResearchStore(db)
+  const lib = new PaperLibrary(dir, () => store)
+  await lib.add('甲', '论文.pdf', Buffer.from('原文'))
+  await lib.add('乙', '论文.pdf', Buffer.from('其他'))
+  const id = (await lib.list('甲')).files[0].fileId
+  await assert.rejects(lib.setHidden('乙', [id], true), /变更/)
+  await assert.rejects(lib.setHidden('..', [id], true), /项目名无效/)
+  await lib.setHidden('甲', [id], true)
+  const file = await lib.path('甲', '论文.pdf')
+  writeFileSync(file, '编辑内容')
+  assert.equal((await lib.list('甲')).files.length, 0)
+  renameSync(file, join(dir, '另存.pdf'))
+  await lib.add('甲', '论文.pdf', Buffer.from('新文件'))
+  assert.equal((await lib.list('甲')).files.length, 1)
+  await assert.rejects(lib.setHidden('甲', [id], true), /变更/)
 })

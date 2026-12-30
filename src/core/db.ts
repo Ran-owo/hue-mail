@@ -89,7 +89,7 @@ CREATE INDEX IF NOT EXISTS research_todos_due ON research_todos (done, due_at);
 PRAGMA user_version = 2;
 `
 
-const migrationV3 = `
+const researchEventSchema = `
 ALTER TABLE research_todos ADD COLUMN uuid TEXT;
 ALTER TABLE research_todos ADD COLUMN message_id TEXT;
 ALTER TABLE research_todos ADD COLUMN time_zone TEXT;
@@ -110,6 +110,39 @@ CREATE TABLE hue_events(
 PRAGMA user_version = 3;
 `
 
+// Early v3 installations already have sync events. Upgrade them without recreating the log.
+function migrationV3(db: Db, from: number) {
+  if (from < 3) db.raw.exec(researchEventSchema)
+  // Version 4 marks the completed schema so existing v3 installations also get the new columns.
+  for (const [table, fields] of Object.entries({
+    research_todos: ['deleted INTEGER NOT NULL DEFAULT 0'],
+    research_project_threads: ['message_id TEXT', 'uuid TEXT'],
+  })) {
+    const columns = db.all<{name:string}>('PRAGMA table_info('+table+')')
+    for (const field of fields) if (!columns.some(c => c.name === field.split(' ')[0]))
+      db.raw.exec('ALTER TABLE '+table+' ADD COLUMN '+field)
+  }
+  db.raw.exec(`
+CREATE TABLE IF NOT EXISTS research_projects (
+  account_id INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE,
+  uuid TEXT NOT NULL, name TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(account_id,uuid)
+) WITHOUT ROWID;
+INSERT OR IGNORE INTO research_projects(account_id,uuid,name)
+ SELECT account_id,uuid,json_extract(event,'$.data.project') FROM hue_events
+ WHERE kind='project' AND json_type(event,'$.data')='object';
+CREATE TABLE IF NOT EXISTS hue_ops(
+ account_id INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE,
+ generation TEXT NOT NULL, uid INTEGER NOT NULL, PRIMARY KEY(account_id,generation,uid)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS hue_captures(
+ account_id INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE,
+ uuid TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(account_id,uuid)
+) WITHOUT ROWID;
+UPDATE hue_meta SET cursor='';
+PRAGMA user_version = 4;`)
+}
+
 export class Db {
   readonly raw: DatabaseSync
   private depth = 0
@@ -120,7 +153,18 @@ export class Db {
     const { user_version } = this.get<{ user_version: number }>('PRAGMA user_version')!
     if (user_version === 0) this.tx(() => { this.raw.exec(schema); this.raw.exec(migrationV2) })
     else if (user_version < 2) this.tx(() => this.raw.exec(migrationV2))
-    if (user_version < 3) this.tx(() => this.raw.exec(migrationV3))
+    if (user_version < 4) this.tx(() => migrationV3(this, user_version))
+    // 独立的本机清单，不升级或重置 HueSync 事件库。清除原信时不能让复用的行号接管清单。
+    this.raw.exec(`CREATE TABLE IF NOT EXISTS research_revisions (
+      account_id INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE,
+      source_key TEXT NOT NULL,
+      message_row_id INTEGER REFERENCES messages ON DELETE SET NULL,
+      msgid TEXT NOT NULL,
+      todo_id INTEGER NOT NULL UNIQUE REFERENCES research_todos ON DELETE CASCADE,
+      items TEXT NOT NULL, keywords TEXT NOT NULL,
+      PRIMARY KEY (account_id, source_key)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS revision_message ON research_revisions(message_row_id);`)
   }
 
   all<T>(sql: string, ...args: SQLInputValue[]): T[] {

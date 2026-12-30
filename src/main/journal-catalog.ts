@@ -21,7 +21,7 @@ const publishers: JournalPublisher[] = [
         discipline: 'cs_ai',
         tierHint: '工程与信息领域高水平期刊（以当年官方分区为准）',
         oaType: 'hybrid',
-        submissionUrl: 'https://ieeexplore.ieee.org/xpl/RecentIssue.jsp?punumber=9424',
+        submissionUrl: 'https://mc.manuscriptcentral.com/tii',
         scholarQuery: 'IEEE Transactions on Industrial Informatics',
         scopeTags: ['工业智能', '预测建模', '信息物理系统'],
         checklistTemplate: [
@@ -42,7 +42,7 @@ const publishers: JournalPublisher[] = [
         discipline: 'energy_ee',
         tierHint: '电力与储能调度方向旗舰汇刊（以当年官方分区为准）',
         oaType: 'hybrid',
-        submissionUrl: 'https://ieeexplore.ieee.org/xpl/RecentIssue.jsp?punumber=5165411',
+        submissionUrl: 'https://ieee.atyponrex.com/journal/tsg-pes',
         scholarQuery: 'IEEE Transactions on Smart Grid',
         scopeTags: ['光储联合', '不确定性预测', '微网调度'],
         checklistTemplate: [
@@ -62,7 +62,7 @@ const publishers: JournalPublisher[] = [
         discipline: 'energy_ee',
         tierHint: '传感测量与信号处理高频投稿刊（以当年官方分区为准）',
         oaType: 'hybrid',
-        submissionUrl: 'https://ieeexplore.ieee.org/xpl/RecentIssue.jsp?punumber=7361',
+        submissionUrl: 'https://ieee-sensors.org/ieee-sensors-journal/for-authors/',
         scholarQuery: 'IEEE Sensors Journal',
         scopeTags: ['遥测传感', '缺失值修复', '状态估计'],
         checklistTemplate: [
@@ -82,7 +82,7 @@ const publishers: JournalPublisher[] = [
         discipline: 'cs_ai',
         tierHint: 'AI 与计算机视觉旗舰顶刊（以当年官方分区为准）',
         oaType: 'hybrid',
-        submissionUrl: 'https://ieeexplore.ieee.org/xpl/RecentIssue.jsp?punumber=34',
+        submissionUrl: 'https://www.computer.org/csdl/journal/tp/write-for-us',
         scholarQuery: 'IEEE Transactions on Pattern Analysis and Machine Intelligence',
         scopeTags: ['深度学习', '时序建模', '具身智能'],
         checklistTemplate: [
@@ -113,7 +113,7 @@ const publishers: JournalPublisher[] = [
         discipline: 'energy_ee',
         tierHint: '能源系统顶刊（以当年官方分区为准）',
         oaType: 'hybrid',
-        submissionUrl: 'https://www.sciencedirect.com/journal/applied-energy',
+        submissionUrl: 'https://www.sciencedirect.com/journal/applied-energy/publish/guide-for-authors',
         scholarQuery: 'Applied Energy',
         scopeTags: ['可再生能源', '储能系统', '能量管理'],
         checklistTemplate: [
@@ -134,7 +134,7 @@ const publishers: JournalPublisher[] = [
         discipline: 'energy_ee',
         tierHint: '电池与储能工程核心期刊（以当年官方分区为准）',
         oaType: 'hybrid',
-        submissionUrl: 'https://www.sciencedirect.com/journal/journal-of-energy-storage',
+        submissionUrl: 'https://www.sciencedirect.com/journal/journal-of-energy-storage/publish/guide-for-authors',
         scholarQuery: 'Journal of Energy Storage',
         scopeTags: ['锂电池 SOC', '储能预测', '退化建模'],
         checklistTemplate: [
@@ -154,7 +154,7 @@ const publishers: JournalPublisher[] = [
         discipline: 'cs_ai',
         tierHint: 'AI 应用与智能决策主流期刊（以当年官方分区为准）',
         oaType: 'hybrid',
-        submissionUrl: 'https://www.sciencedirect.com/journal/expert-systems-with-applications',
+        submissionUrl: 'https://www.sciencedirect.com/journal/expert-systems-with-applications/publish/guide-for-authors',
         scholarQuery: 'Expert Systems with Applications',
         scopeTags: ['机器学习应用', '时序预测', '智能决策'],
         checklistTemplate: [
@@ -174,7 +174,7 @@ const publishers: JournalPublisher[] = [
         discipline: 'edu_social',
         tierHint: '教育技术与智能教学顶刊（以当年官方分区为准）',
         oaType: 'hybrid',
-        submissionUrl: 'https://www.sciencedirect.com/journal/computers-and-education',
+        submissionUrl: 'https://www.sciencedirect.com/journal/computers-and-education/publish/guide-for-authors',
         scholarQuery: 'Computers & Education',
         scopeTags: ['教育数字化', 'AI 辅助学习', '实证教学'],
         checklistTemplate: [
@@ -205,7 +205,7 @@ const publishers: JournalPublisher[] = [
         discipline: 'energy_ee',
         tierHint: '能源领域大子刊旗舰（以当年官方分区为准）',
         oaType: 'hybrid',
-        submissionUrl: 'https://www.nature.com/nenergy/',
+        submissionUrl: 'https://www.nature.com/nenergy/submission-guidelines',
         scholarQuery: 'Nature Energy',
         scopeTags: ['能源转型', '储能政策与技术', '电网脱碳'],
         checklistTemplate: [
@@ -225,7 +225,7 @@ const publishers: JournalPublisher[] = [
         discipline: 'cs_ai',
         tierHint: '人工智能跨学科顶刊（以当年官方分区为准）',
         oaType: 'hybrid',
-        submissionUrl: 'https://www.nature.com/natmachintell/',
+        submissionUrl: 'https://www.nature.com/natmachintell/submission-guidelines',
         scholarQuery: 'Nature Machine Intelligence',
         scopeTags: ['基础模型', '科学智能 AI4S', '具身智能'],
         checklistTemplate: [
@@ -245,7 +245,7 @@ const publishers: JournalPublisher[] = [
         discipline: 'general',
         tierHint: '综合自然科学高影响力 OA 期刊（以当年官方分区为准）',
         oaType: 'gold_oa',
-        submissionUrl: 'https://www.nature.com/ncomms/',
+        submissionUrl: 'https://www.nature.com/ncomms/submit/how-to-submit',
         scholarQuery: 'Nature Communications',
         scopeTags: ['跨学科研究', '能源科学', '计算方法'],
         checklistTemplate: [
@@ -258,34 +258,54 @@ const publishers: JournalPublisher[] = [
     ],
   },
   {
+    id: 'acm',
+    name: 'ACM',
+    cnName: '美国计算机学会',
+    tagline: '人机交互与协同计算',
+    accentColor: '#0369a1',
+    flagshipName: 'PACM HCI',
+    flagshipSummary: '计算机支持的协同工作与社会计算方向',
+    journals: [
+      {
+        id: 'acm-pacmhci', publisherId: 'acm',
+        name: 'Proceedings of the ACM on Human-Computer Interaction',
+        cnName: 'ACM 人机交互学报', abbr: 'PACM HCI', issn: '2573-0142',
+        discipline: 'cs_ai', tierHint: '投稿入口对应 CSCW 方向，分区以当年目录为准',
+        oaType: 'gold_oa', submissionUrl: 'https://dl.acm.org/journal/pacmhci/tracks/cscw',
+        scholarQuery: 'Proceedings of the ACM on Human-Computer Interaction',
+        scopeTags: ['人机交互', '协同工作', '社会计算'],
+        checklistTemplate: ['核对 CSCW 收稿范围与稿件模板', '核对匿名要求与补充材料', '说明参与者知情同意、伦理与数据保护'],
+      },
+    ],
+  },
+  {
+    id: 'aaas',
+    name: 'Science / AAAS',
+    cnName: '美国科学促进会',
+    tagline: '综合科学与跨学科成果',
+    accentColor: '#be123c',
+    flagshipName: 'Science',
+    flagshipSummary: '面向不同学科读者的原创研究',
+    journals: [
+      {
+        id: 'aaas-science', publisherId: 'aaas', name: 'Science', cnName: '科学',
+        abbr: 'Science', issn: '0036-8075', eissn: '1095-9203', discipline: 'general',
+        tierHint: '综合科学期刊，分区以当年目录为准', oaType: 'subscription',
+        submissionUrl: 'https://www.science.org/content/page/science-information-authors',
+        scholarQuery: 'Science', scopeTags: ['综合科学', '交叉学科', '基础研究'],
+        checklistTemplate: ['核对稿件类别与篇幅', '说明研究为何值得跨学科读者关注', '整理图表和补充材料', '核对数据、代码与利益冲突声明'],
+      },
+    ],
+  },
+  {
     id: 'cnki',
     name: '中文核心与高水平期刊',
     cnName: '中文学术核心矩阵',
     tagline: '面向国内硕士点建设、教育学与工程中文核心发表',
     accentColor: '#0d9488',
     flagshipName: '中文核心 / CSCD / CSSCI 代表刊',
-    flagshipSummary: '兼顾计算机、电力自动化与教育研究方向的国内高认可度期刊',
+    flagshipSummary: '收录计算机与教育研究方向的中文期刊',
     journals: [
-      {
-        id: 'cn-csee',
-        publisherId: 'cnki',
-        name: '中国电机工程学报',
-        cnName: '中国电机工程学报',
-        abbr: '电机学报',
-        issn: '0258-8013',
-        discipline: 'energy_ee',
-        tierHint: '国内电气与新能源领域顶刊（EI/中文核心，以当年目录为准）',
-        oaType: 'subscription',
-        submissionUrl: 'https://www.pcsee.org/',
-        scholarQuery: '中国电机工程学报',
-        scopeTags: ['新能源并网', '储能控制', '电力系统'],
-        checklistTemplate: [
-          '中英文标题、摘要与关键词（英文摘要需详尽）',
-          '期刊官网 Word/LaTeX 排版模板',
-          '基金项目编号与作者单位规范署名',
-          '版权转让协议与无一稿多投承诺',
-        ],
-      },
       {
         id: 'cn-jos',
         publisherId: 'cnki',
@@ -296,7 +316,7 @@ const publishers: JournalPublisher[] = [
         discipline: 'cs_ai',
         tierHint: '国内计算机软件与算法顶刊（EI/中文核心，以当年目录为准）',
         oaType: 'diamond_oa',
-        submissionUrl: 'https://www.jos.org.cn/',
+        submissionUrl: 'https://jos.org.cn/ch/first_menu.aspx?parent_id=20210909102616001',
         scholarQuery: '软件学报',
         scopeTags: ['人工智能', '系统软件', '算法理论'],
         checklistTemplate: [
@@ -316,7 +336,7 @@ const publishers: JournalPublisher[] = [
         discipline: 'edu_social',
         tierHint: '国内教育学权威期刊（CSSCI，以当年目录为准）',
         oaType: 'subscription',
-        submissionUrl: 'https://jyyj.nies.edu.cn/',
+        submissionUrl: 'https://jyyj.cnaes.edu.cn/post/2',
         scholarQuery: '教育研究',
         scopeTags: ['高等教育', '教师教育', '教育数字化'],
         checklistTemplate: [

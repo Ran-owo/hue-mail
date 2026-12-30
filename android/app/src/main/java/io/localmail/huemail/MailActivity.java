@@ -623,6 +623,7 @@ public final class MailActivity extends Screen {
   }
 
   void disconnect() {
+    root.removeCallbacks(pushResearch);
     version++;
     openingFolder = null;
     busy = false;
@@ -744,14 +745,43 @@ public final class MailActivity extends Screen {
           });
   }
 
+  private final Runnable pushResearch = this::runResearch;
   void scheduleResearch() {
+    root.removeCallbacks(pushResearch);
+    if (!demo && stored && !offline && box!=null && ResearchSync.enabled(this,account))
+      root.postDelayed(pushResearch,4000);
+  }
+
+  void loadSenders() {
+    if (demo || !stored || !Mailbox.school(account)) return;
+    String user=account;
+    worker.execute(() -> {
+      try {
+        LinkedHashSet<String> values=ResearchSync.access(this,user,s -> {
+          LinkedHashSet<String> result=new LinkedHashSet<>();
+          for (org.json.JSONObject row : s.list("favorite_sender")) result.add(row.getString("sender"));
+          return result;
+        });
+        runOnUiThread(() -> {
+          if (!isDestroyed() && stored && user.equals(account)) people.put(user,values);
+        });
+      } catch (Exception e) {
+        runOnUiThread(() -> { if (user.equals(account)) toast("未能读取收藏发件人"); });
+      }
+    });
+  }
+
+  private void runResearch() {
     if (demo || !stored || offline || box == null || !ResearchSync.enabled(this, account)) return;
     String user = account;
     Mailbox current = box;
     worker.execute(() -> {
       ResearchSync.background(this, user, current);
       runOnUiThread(() -> {
-        if (!isDestroyed() && current == box && user.equals(account) && inResearch()) research.reload();
+        if (!isDestroyed() && current==box && user.equals(account)) {
+          loadSenders();
+          if (inResearch()) research.reload();
+        }
       });
     });
   }
@@ -1028,6 +1058,8 @@ public final class MailActivity extends Screen {
           data = p.getKey();
           reloadPending = false;
           sessionFor(name, p.getValue());
+          loadSenders();
+          scheduleResearch();
           persist();
           enterFolder();
           toast("已切换至 " + name);
@@ -1697,11 +1729,19 @@ public final class MailActivity extends Screen {
       menuRow(
           p,
           "user",
-          senders().contains(m.email) ? "取消收藏发件人" : "收藏发件人",
-          "本次登录",
+          senders().contains(m.email.toLowerCase(Locale.ROOT)) ? "取消收藏发件人" : "收藏发件人",
+          stored && Mailbox.school(account) ? "本机加密" : "本次登录",
           () -> {
-            if (!senders().remove(m.email)) senders().add(m.email);
-            toast("发件人收藏已更新");
+            String email=m.email.toLowerCase(Locale.ROOT);
+            boolean add=!senders().contains(email);
+            Runnable update=() -> {
+              if (add) senders().add(email); else senders().remove(email);
+              toast("发件人收藏已更新");
+              scheduleResearch();
+            };
+            if (demo || !stored || !Mailbox.school(account)) update.run();
+            else task(() -> research.access(s -> {s.favorite(email,add);return true;}),
+                ok -> update.run(),e -> toast("发件人收藏未能保存"));
           });
     if (!Mailbox.TRASH.equals(m.folder))
       menuRow(p, "trash", "移至已删除", "", () -> confirmMove(m, Mailbox.TRASH));
@@ -2149,6 +2189,7 @@ public final class MailActivity extends Screen {
   }
 
   void inbox() {
+    loadSenders();
     scheduleResearch();
     root.reading = true;
     FrameLayout stage = new FrameLayout(this);
@@ -3018,6 +3059,10 @@ public final class MailActivity extends Screen {
   @Override
   protected void onActivityResult(int code, int result, Intent answer) {
     super.onActivityResult(code, result, answer);
+    if (code == 79) {
+      if (research != null) research.selectedFile(result == RESULT_OK && answer != null ? answer.getData() : null);
+      return;
+    }
     if (code == 78) {
       if (editor != null && result == RESULT_OK && answer != null) editor.pick(answer.getData());
       return;
