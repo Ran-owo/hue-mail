@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>HUE Mail · Privacy Policy</title>
+<meta name="description" content="HUE Mail is an independent, open-source email client and research workspace. Learn about Google access and privacy.">
+<link rel="icon" href="hue.png"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="index-en.html" class="brand"><img src="hue.png" width="40" height="40" alt="">HUE Mail</a>
+<nav aria-label="Main menu"><a href="index-en.html">Home</a><a href="https://github.com/Ran-owo/hue-mail">GitHub</a><a href="privacy.html" lang="zh-CN">中文</a></nav></header>
+<main class="policy">
+<p class="kicker">HUE MAIL · PRIVACY</p>
+<h1>HUE Mail Privacy Policy</h1>
+<p>Effective December 30, 2026 · Developer Ran-owo</p>
+<p>This policy covers the HUE Mail clients and project website. Features vary by platform and release. Google mail and Drive connections apply to Windows builds that offer them. This website requires no login or mailbox password.</p>
+<h2>1. Data access and purpose</h2>
+<p><strong>Email and identity.</strong> The client uses your email address, sender name, server configuration and credentials to connect a mailbox. Google sign-in uses <code>openid</code> and <code>email</code> to check the verified email address and uses access and refresh tokens to maintain the connection. Google handles your Google sign-in password.</p>
+<p>Gmail IMAP and SMTP require the full <code>https://mail.google.com/</code> scope. This permits reading, composing, sending and permanently deleting mail. The client synchronizes folders, senders, recipients, subjects, bodies, attachments, dates, message identifiers and flags for search, notifications, replies and mailbox management. Actions such as moving messages and emptying Trash may change the server copy.</p>
+<p><strong>Research.</strong> Projects, papers, journals, tasks and email links are stored locally. Optional campus sync transfers records, message identifiers and manually shared files or links through a special folder in the campus mailbox. It does not use Gmail. Server copies are not end-to-end encrypted.</p>
+<p><strong>Google Drive.</strong> A separate connection requests <code>https://www.googleapis.com/auth/drive.file</code> for files and folders created by or shared with the app. The client checks your Drive email and identifier, remembers the destination and uploads selected filenames and contents when you confirm. It does not automatically back up your inbox to Drive.</p>
+<h2>2. Sharing and transfers</h2>
+<p>The client connects directly to your email provider. Sending a message shares its content and attachments with the provider and intended recipients. The developer does not operate a central mailbox storage service.</p>
+<p>Exports go to the Google Drive folder or GitHub repository you choose. Visibility depends on destination permissions. Paper searches can send queries, journal names, dates and filters to OpenAlex and arXiv. Opening a research website or downloading a paper connects you to the corresponding site.</p>
+<p><strong>Optional AI features.</strong> If you configure a model proxy and use translation, organization or revision extraction, the chosen text, message subjects, snippets or revision text may be sent to that proxy and its model provider. Check their privacy and retention terms first. Use local features for sensitive correspondence. HUE Mail does not use Google Workspace API data to develop, improve or train generalized or non-personalized AI or machine learning models.</p>
+<p>HUE Mail does not sell Google user data, use it for advertising, credit assessments or data brokerage, or provide it to others for these purposes. Use and transfer of information from Google APIs adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. The developer does not routinely read mail. Human access is limited to policy-permitted cases such as explicit consent for specific content, security incidents or legal obligations.</p>
+<h2>3. Storage and protection</h2>
+<p>Google connections use TLS. On Windows, system secure storage encrypts saved passwords and authorization tokens. Local databases, caches, exports and research files are not uniformly encrypted by the app. Mailboxes under one Windows profile may share local research files. Protect your operating system account, disk and backups.</p>
+<p>This GitHub Pages site includes no analytics or advertising scripts. GitHub may process request logs and IP addresses as described in its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">Privacy Statement</a>.</p>
+<h2>4. Retention, revocation and deletion</h2>
+<p>Local accounts and credentials generally remain until account removal or disconnection. Sync, cache cleanup and account removal affect mail and cache retention. Use Settings → Accounts on Windows to remove a mailbox and its associated local mail records. Your provider account remains active. Disconnect Drive in project export settings and revoke access through <a href="https://myaccount.google.com/connections">Google Account connections</a>. Revocation does not erase existing downloads.</p>
+<p>Research files remain until deleted from disk. Removing an item from a list only hides it. To clear local data, back up what you need, close the client and remove its app data, downloads and backups. Android users can clear app storage in system settings. Sent messages, campus sync copies, Drive files, GitHub commits and proxy logs are subject to the relevant services’ retention policies. Manage those copies separately.</p>
+<h2>5. Contact and changes</h2>
+<p>For privacy, correction or deletion requests, contact the developer through <a href="https://github.com/Ran-owo/hue-mail/issues">HUE Mail support</a>. Describe the type of request only. The forum is public. Never post account details, mail, passwords, authorization codes or secrets. Updates will carry a revised effective date on this page.</p>
+</main>
+<footer><span>© 2026 Ran-owo · HUE Mail</span><nav aria-label="More links"><a href="https://github.com/Ran-owo/hue-mail/issues">Support</a><a href="privacy-en.html">Privacy Policy</a></nav></footer>
+</body>
+</html>

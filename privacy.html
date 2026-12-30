@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>HUE Mail · 隐私政策</title>
+<meta name="description" content="HUE Mail 是独立开发的开源邮件客户端。了解邮件收发、科研工作区、Google 权限与隐私保护。">
+<link rel="icon" href="hue.png"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="index.html" class="brand"><img src="hue.png" width="40" height="40" alt="">HUE Mail</a>
+<nav aria-label="主导航"><a href="index.html">应用首页</a><a href="https://github.com/Ran-owo/hue-mail">GitHub</a><a href="privacy-en.html" lang="en">English</a></nav></header>
+<main class="policy">
+<p class="kicker">HUE MAIL · PRIVACY</p>
+<h1>HUE Mail 隐私政策</h1>
+<p>生效日期：2026 年 12 月 30 日 · 开发者 Ran-owo</p>
+<p>本政策说明 HUE Mail 客户端和本项目网站如何处理数据。功能因平台和版本而异。Google 邮件与云盘授权适用于提供这些选项的 Windows 版本。网站无需登录，也不要求填写邮箱密码。</p>
+<h2>1. 使用哪些数据，为什么需要</h2>
+<p><strong>邮箱身份与邮件。</strong>添加邮箱时，客户端使用邮箱地址、发件人名称、服务器配置及登录凭据。通过 Google 登录时，应用请求 <code>openid</code> 和 <code>email</code> 核对已验证的邮箱地址，使用访问令牌和刷新令牌保持连接。Google 登录密码由 Google 页面处理。</p>
+<p>连接 Gmail 时，使用 <code>https://mail.google.com/</code> 完整邮件权限。这是 Google 的 IMAP 和 SMTP 邮件协议授权范围，可读取、撰写、发送及永久删除邮件。客户端用它同步文件夹、发收件人、标题、正文、附件、日期、邮件标识及已读等状态，提供搜索、通知、回复、发送、移动和删除功能。你在客户端执行的邮件操作可能同步到邮箱服务器，包括清空已删除邮件。</p>
+<p><strong>科研资料。</strong>课题、论文、目标期刊、待办和关联来信保存在本机。只有启用校园邮箱科研同步后，相关记录、邮件标识和手动共享的文件或链接才会通过该校园邮箱的专用文件夹在设备间传输。此同步功能不使用 Gmail，服务器副本不具备端到端加密。</p>
+<p><strong>Google 云端硬盘。</strong>单独连接时请求 <code>https://www.googleapis.com/auth/drive.file</code>，用于应用创建或由你授权给应用的文件和文件夹。应用核对云盘账号邮箱和标识，记住目标文件夹，并在你确认上传时发送所选文件名和内容。不会自动将收件箱备份到云盘。</p>
+<h2>2. 数据会发送给谁</h2>
+<p>客户端直接连接你选择的邮件服务商。发送邮件时，邮件服务商和指定收件人会收到邮件及附件。HUE Mail 没有用于集中存放用户邮箱的开发者服务器。</p>
+<p>你选择导出后，文件会传给选定的 Google 云端硬盘或 GitHub 仓库，访问范围由目标位置的共享权限决定。检索论文时，查询词、期刊、年份等条件可能发送给 OpenAlex 和 arXiv。打开学术网站或下载论文时，浏览器或客户端会连接相应的网站。</p>
+<p><strong>可选 AI 功能。</strong>配置模型代理并使用翻译、整理或返修提取时，所选文本、邮件标题、内容摘要或返修原文可能发送到你配置的代理及其模型服务商。请先核对服务商的隐私和数据保留条款。处理机密邮件时请使用本地功能。HUE Mail 不使用来自 Google Workspace API 的数据开发、改进或训练通用或非个性化的 AI 或机器学习模型。</p>
+<p>HUE Mail 不出售 Google 用户数据，不用于广告、信用评估或数据经纪，也不提供给他人进行上述用途。对 Google API 数据的使用及转移遵守 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API 服务用户数据政策</a>，包括有限使用要求。开发者不会例行人工阅读邮件。仅在用户明确同意查看特定内容、处理安全事件或法律要求等政策允许的情形下才可能接触相关信息。</p>
+<h2>3. 存储与保护</h2>
+<p>与 Google 的连接使用 TLS。Windows 版使用系统安全存储加密保存密码和授权令牌。邮件数据库、缓存、导出文件与科研资料保存在设备上，未统一进行应用层加密。同一 Windows 用户下的邮箱可共用部分本机科研文件。请保护系统账户、磁盘和备份。</p>
+<p>本网站由 GitHub Pages 托管，页面未嵌入第三方统计或广告脚本。GitHub 可能根据其<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">隐私声明</a>处理访问日志和 IP 地址。</p>
+<h2>4. 保留、撤销与删除</h2>
+<p>本机账户和授权信息通常保留至你移除账户或断开对应连接。邮件和缓存会随同步、缓存清理及账户移除而更新。可在 Windows「设置 → 账户」移除邮箱及关联的本地邮件记录，此操作不会注销邮箱。可在课题推送设置中断开云盘，并在 <a href="https://myaccount.google.com/connections">Google 账号连接管理</a>中撤销 HUE Mail 权限。撤销授权不会自动清除已下载的副本。</p>
+<p>科研箱文件保留到你从磁盘删除为止。「从列表中删除」只隐藏记录。要清理所有本机资料，请先备份需要的内容，再退出客户端，清理应用数据、下载文件和备份。在 Android 上可通过系统设置清除应用存储。已发送邮件、校园同步副本、云盘文件、GitHub 提交和第三方代理日志受各自服务的保留规则约束，需要在相应服务中另行处理。</p>
+<h2>5. 联系与更新</h2>
+<p>如需咨询、更正或删除数据，请通过 <a href="https://github.com/Ran-owo/hue-mail/issues">HUE Mail 项目反馈页</a>联系开发者，说明问题类型即可。反馈页公开可见，请勿发布账号、邮件内容、密码、授权码或密钥。政策更新会在本页标注生效日期。</p>
+</main>
+<footer><span>© 2026 Ran-owo · HUE Mail</span><nav aria-label="更多链接"><a href="https://github.com/Ran-owo/hue-mail/issues">问题反馈</a><a href="privacy.html">隐私政策</a></nav></footer>
+</body>
+</html>
