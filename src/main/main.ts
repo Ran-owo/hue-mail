@@ -275,6 +275,7 @@ const engineMethods = new Set([
   'deleteFolder', 'counts', 'threads', 'thread', 'loadBody', 'act', 'markMessageUnread', 'undo', 'emptyFolder', 'source', 'sync', 'contacts',
   'newDraft', 'getDraft', 'importDraft', 'saveDraft', 'deleteDraft', 'attachPaths', 'attachData', 'attachFromMessage', 'send', 'cancelSend',
   'sendNow', 'outbox', 'rules', 'saveRule', 'deleteRule', 'templates', 'saveTemplate', 'deleteTemplate',
+  'hueSyncStatus', 'setHueSyncEnabled', 'syncResearch', 'researchProjects', 'createResearchProject',
   'researchTodos', 'saveResearchTodo', 'toggleResearchTodo', 'deleteResearchTodo', 'projectThreads', 'linkProjectThread', 'unlinkProjectThread',
   'settings', 'setSettings',
 ])

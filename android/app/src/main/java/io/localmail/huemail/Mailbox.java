@@ -114,6 +114,17 @@ final class Mailbox implements AutoCloseable {
     }
   }
 
+  String syncAccount() {
+    if (!school(login) || !HOST.equals(host) || port != PORT)
+      throw new IllegalStateException("科研同步仅支持官方校园邮箱");
+    return login.toLowerCase(Locale.ROOT);
+  }
+  IMAPStore syncStore() throws Exception {
+    syncAccount();
+    session();
+    return store;
+  }
+
   private void session() throws Exception {
     if (store != null && store.isConnected()) return;
     close();
@@ -136,6 +147,20 @@ final class Mailbox implements AutoCloseable {
     store.connect(host, port, login, password);
   }
 
+  static final String SYNC = "HueMail-Sync";
+  static final String DEFAULT_ARCHIVE = "归档";
+  static boolean school(String user) {
+    return user.matches("(?i)[a-z0-9._%+\\-]{1,80}@hue\\.edu\\.cn");
+  }
+
+  static int archiveRank(String name, boolean special) {
+    if (special) return 0;
+    int n = Arrays.asList("archive","归档","archives","已归档","归档邮件")
+        .indexOf(name.trim().toLowerCase(Locale.ROOT));
+    return n < 0 ? Integer.MAX_VALUE : n + 1;
+  }
+
+  private Folder parent;
   private void discover() throws Exception {
     session();
     if (routes != null) return;
@@ -143,7 +168,12 @@ final class Mailbox implements AutoCloseable {
     map.put(IN, IN);
     extras.clear();
     Folder[] entries = store.getDefaultFolder().list("*");
+    int best = Integer.MAX_VALUE;
+    parent = null;
     for (Folder f : entries) {
+      if ("其他文件夹".equals(f.getName())) parent = f;
+      if (school(login) && SYNC.equalsIgnoreCase(f.getName().trim())) continue;
+      boolean explicit = false;
       if ((f.getType() & Folder.HOLDS_MESSAGES) == 0) continue;
       String k = role(f.getName());
       if (f instanceof IMAPFolder) {
@@ -153,9 +183,20 @@ final class Mailbox implements AutoCloseable {
             String special = role(flag);
             if (special != null) {
               k = special;
+              explicit = ARCH.equals(special);
               break;
             }
           }
+      }
+      if (ARCH.equals(k)) {
+        int rank = archiveRank(f.getName(), explicit);
+        String previous = map.get(ARCH);
+        if (previous == null || rank < best || (rank == best && f.getFullName().compareTo(previous) < 0)) {
+          if (previous != null) extras.put("custom:" + previous, previous);
+          best = rank;
+          map.put(ARCH, f.getFullName());
+        } else extras.put("custom:" + f.getFullName(), f.getFullName());
+        continue;
       }
       if (k != null && (!map.containsKey(k) || IN.equals(k))) map.put(k, f.getFullName());
       else extras.put("custom:" + f.getFullName(), f.getFullName());
@@ -183,11 +224,18 @@ final class Mailbox implements AutoCloseable {
     String name = routes.get(key);
     if (name == null && !key.equals(ARCH) && !key.equals(DRAFT))
       throw new Notice("服务器没有提供“" + title(key) + "”文件夹。");
-    IMAPFolder dest = (IMAPFolder) store.getFolder(name == null ? key : name);
+    if (name == null && ARCH.equals(key) && create) {
+      routes = null;
+      discover();
+      name = routes.get(key);
+    }
+    String fallback = ARCH.equals(key) ? DEFAULT_ARCHIVE : key;
+    IMAPFolder dest = (IMAPFolder) (name == null && ARCH.equals(key) && parent != null
+        ? parent.getFolder(fallback) : store.getFolder(name == null ? fallback : name));
     if (name == null) {
       if (!dest.exists()) {
         if (!create) return null;
-        if (!dest.create(Folder.HOLDS_MESSAGES))
+        if (!dest.create(Folder.HOLDS_MESSAGES) && !dest.exists())
           throw new Notice("没有创建“" + title(key) + "”文件夹的权限。");
       }
       routes.put(key, dest.getFullName());

@@ -1,5 +1,5 @@
 """Local-only IMAP + SMTP fixtures. No external account, network or Android device required."""
-import subprocess as sp, tempfile, pathlib, socketserver, ssl, threading
+import os, subprocess as sp, tempfile, pathlib, socketserver, ssl, threading
 import email, email.policy
 state={'INBOX':1, 'Archive':0,'Drafts':0,'Team':1}
 class SMTP(socketserver.StreamRequestHandler):
@@ -132,9 +132,9 @@ with tempfile.TemporaryDirectory() as folder:
     run('keytool','-importcert','-noprompt','-alias','loopback','-file','test.crt','-keystore','test.p12','-storepass','testonly')
     ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(p/'test.crt',p/'test.key')
-    cp=':'.join(str(f) for f in (root/'libs').glob('*.jar'))
+    cp=os.pathsep.join(str(f) for f in (root/'libs').glob('*.jar'))
     run('java','-m','jdk.compiler/com.sun.tools.javac.Main','-cp',cp,'-d',p,*[root/'app/src/main/java/io/localmail/huemail'/name for name in ['Mailbox.java','MailRules.java','MailSnapshot.java','SessionPolicy.java']],root/'tests/Loopback.java',root/'tests/OfflineTest.java')
-    run('java','-cp',cp+':.','io.localmail.huemail.OfflineTest')
+    run('java','-cp',cp+os.pathsep+'.','io.localmail.huemail.OfflineTest')
     with Server(('127.0.0.1',0),TestServer) as server, Server(('127.0.0.1',0),SMTP) as smtp:
         threading.Thread(target=smtp.serve_forever,daemon=True).start()
         threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -142,7 +142,7 @@ with tempfile.TemporaryDirectory() as folder:
             print('Fixture',capabilities,flush=True)
             state.clear()
             state.update({'INBOX':1, 'Archive':0,'Drafts':0,'Team':1})
-            run('java','-Djavax.net.ssl.trustStore=test.p12','-Djavax.net.ssl.trustStorePassword=testonly','-cp',cp+':.','io.localmail.huemail.Loopback',server.server_address[1],smtp.server_address[1],capabilities)
+            run('java','-Djavax.net.ssl.trustStore=test.p12','-Djavax.net.ssl.trustStorePassword=testonly','-cp',cp+os.pathsep+'.','io.localmail.huemail.Loopback',server.server_address[1],smtp.server_address[1],capabilities)
             assert state['smtp'] and state['draft'] and state['searched'] and state['read'] and state['unread']
         smtp.shutdown()
         server.shutdown()

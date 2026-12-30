@@ -27,7 +27,10 @@ final class OfflineStore {
   }
 
   OfflineStore(Context c, String account) {
-    alias = "hmail.offline." + id(account);
+    this(c,account,"hmail.offline.");
+  }
+  OfflineStore(Context c,String account,String namespace) {
+    alias = namespace + id(account);
     disk = new AtomicFile(new File(c.getNoBackupFilesDir(), alias));
   }
 
@@ -56,9 +59,12 @@ final class OfflineStore {
     try (DataOutputStream out = new DataOutputStream(bytes)) {
       snapshot.encode(out);
     }
+    writeBytes(bytes.toByteArray());
+  }
+
+  void writeBytes(byte[] plain) throws Exception {
     Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
     c.init(Cipher.ENCRYPT_MODE, key(true));
-    byte[] plain = bytes.toByteArray();
     byte[] encoded;
     try {
       encoded = c.doFinal(plain);
@@ -76,14 +82,18 @@ final class OfflineStore {
     }
   }
 
+  byte[] readBytes() throws Exception {
+    byte[] data = disk.readFully();
+    Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+    c.init(Cipher.DECRYPT_MODE, key(false), new GCMParameterSpec(128, data, 0, 12));
+    return c.doFinal(data, 12, data.length - 12);
+  }
+
   MailSnapshot load() {
     try {
       if (!disk.getBaseFile().exists() || disk.getBaseFile().length() > 5000000)
         return new MailSnapshot();
-      byte[] data = disk.readFully();
-      Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-      c.init(Cipher.DECRYPT_MODE, key(false), new GCMParameterSpec(128, data, 0, 12));
-      byte[] plain = c.doFinal(data, 12, data.length - 12);
+      byte[] plain = readBytes();
       try {
         return MailSnapshot.decode(new DataInputStream(new ByteArrayInputStream(plain)));
       } finally {

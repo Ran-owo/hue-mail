@@ -32,8 +32,11 @@ function resolveThread(db: Db, accountId: number, m: IncomingMessage): number {
 
   let thread = found[0]
   for (const other of found.slice(1)) {
-    db.run('UPDATE messages SET thread_id = ? WHERE thread_id = ?', thread, other)
-    db.run('UPDATE thread_ids SET thread_id = ? WHERE thread_id = ?', thread, other)
+    db.run('UPDATE messages SET thread_id = ? WHERE account_id = ? AND thread_id = ?', thread, accountId, other)
+    db.run('UPDATE thread_ids SET thread_id = ? WHERE account_id = ? AND thread_id = ?', thread, accountId, other)
+    db.run('UPDATE research_todos SET thread_id = ? WHERE account_id = ? AND thread_id = ?', thread, accountId, other)
+    db.run('UPDATE OR IGNORE research_project_threads SET thread_id = ? WHERE account_id = ? AND thread_id = ?', thread, accountId, other)
+    db.run('DELETE FROM research_project_threads WHERE account_id = ? AND thread_id = ?', accountId, other)
   }
   // 部分客户端回复时不带 References，用主题兜底
   if (thread === undefined && m.refs.length === 0 && isReplySubject(m.subject)) {

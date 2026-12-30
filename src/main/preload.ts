@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { AtlasApi } from '../shared/research.ts'
 import type { AppEvent, Bridge } from '../shared/types.ts'
 
 const bridge: Bridge = {
@@ -15,3 +16,14 @@ const bridge: Bridge = {
   pathForFile: (file) => webUtils.getPathForFile(file),
 }
 contextBridge.exposeInMainWorld('hue', bridge)
+
+const atlas: AtlasApi = {
+  listJournals: () => bridge.call('listJournals'),
+  searchPapers: q => bridge.call('searchPapers',q),
+  savePaperPdf: p => bridge.call('savePaperPdf',p),
+  bookmarkPaper: (a,p,item) => bridge.call('bookmarkPaper',a,p,item),
+  pinTargetJournal: (a,p,j) => bridge.call('pinTargetJournal',a,p,j),
+  listBookmarks: (a,p) => bridge.call('listBookmarks',a,p),
+  listTargetJournals: (a,p) => bridge.call('listTargetJournals',a,p),
+}
+contextBridge.exposeInMainWorld('hueResearch', atlas)

@@ -35,6 +35,7 @@ final class OfflineTest{
     expect(new MailRules.Delta(915,137,page).high==137);
     expect(new MailRules.Delta(915,0,page).unread==134);
     System.out.println("New-mail baseline, duplicate suppression, seen filtering, UID reset and high-water mark passed");
+    page.items.get(0).messageId="<Paper@EXAMPLE.ORG>";
     bag.replace(page);expect(bag.inbox.items.size()==100);
     for(int i=36;i>=0;i--)bag.remember(page.items.get(i),"文字内容 "+i);
     expect(bag.texts.size()==30);
@@ -44,6 +45,17 @@ final class OfflineTest{
     MailSnapshot decoded=MailSnapshot.decode(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
     expect(decoded.inbox.items.size()==100&&decoded.texts.size()==30&&decoded.pinned(decoded.inbox.items.get(0)));
     expect(decoded.texts.get(MailRules.id(page.items.get(0))).equals("文字内容 0"));
+    expect(decoded.inbox.items.get(0).messageId.equals("<Paper@EXAMPLE.ORG>"));
+    ByteArrayOutputStream legacy=new ByteArrayOutputStream();
+    DataOutputStream v1=new DataOutputStream(legacy);
+    v1.writeInt(1);v1.writeLong(915);v1.writeInt(1);
+    v1.writeLong(915);v1.writeLong(1);v1.writeLong(100);v1.writeBoolean(true);v1.writeBoolean(false);
+    for(String s:new String[]{"a","b","旧邮件","c","d","e","正文"})v1.writeUTF(s);
+    v1.writeInt(0);
+    MailSnapshot old=MailSnapshot.decode(new DataInputStream(new ByteArrayInputStream(legacy.toByteArray())));
+    expect(old.inbox.items.get(0).messageId.isEmpty() && old.texts.containsValue("正文"));
+    expect(Mailbox.archiveRank("Archive",false)<Mailbox.archiveRank("归档",false));
+    expect(Mailbox.archiveRank("旧邮件",true)==0);
     decoded.toggle(page.items.get(0));expect(!decoded.pinned(page.items.get(0)));
     decoded.replace(new Mailbox.Page());expect(decoded.texts.isEmpty());
     try{MailSnapshot.decode(new DataInputStream(new ByteArrayInputStream(new byte[2])));throw new AssertionError();}

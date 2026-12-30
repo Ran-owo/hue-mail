@@ -1,3 +1,7 @@
+import { listJournals, targetJournal } from './journal-catalog.ts'
+import { paperSearch } from './paper-search.ts'
+import { pdfSaver } from './paper-pdf.ts'
+import { parseDeadline } from '../core/deadline.ts'
 import { basename } from 'node:path'
 import { app, dialog, safeStorage, shell, type BrowserWindow } from 'electron'
 import type { Engine } from '../core/engine.ts'
@@ -12,6 +16,17 @@ export function researchApi(window: () => BrowserWindow, mail: () => Engine): Re
   const dir = app.getPath('userData')
   const library = new PaperLibrary(dir)
   return {
+    listJournals,
+    searchPapers: paperSearch(),
+    savePaperPdf: pdfSaver(library),
+    parseDeadline: (text, zone) => {
+      try { return parseDeadline(text,zone) }
+      catch { throw Error('请核对截止日期、时间和时区。') }
+    },
+    bookmarkPaper: async (a,p,item) => mail().research.bookmark(a,p,item),
+    pinTargetJournal: async (a,p,j) => mail().research.target(a,p,targetJournal(j.id)),
+    listBookmarks: async(a,p)=>mail().research.bookmarks(a,p),
+    listTargetJournals: async(a,p)=>mail().research.targets(a,p),
     ...researchProxy(dir, passwordProtection(safeStorage)),
     siteText,
     researchWeb: (...args) => siteControl(window(), ...args),

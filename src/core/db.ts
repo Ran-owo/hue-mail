@@ -89,6 +89,27 @@ CREATE INDEX IF NOT EXISTS research_todos_due ON research_todos (done, due_at);
 PRAGMA user_version = 2;
 `
 
+const migrationV3 = `
+ALTER TABLE research_todos ADD COLUMN uuid TEXT;
+ALTER TABLE research_todos ADD COLUMN message_id TEXT;
+ALTER TABLE research_todos ADD COLUMN time_zone TEXT;
+ALTER TABLE research_todos ADD COLUMN deadline_text TEXT NOT NULL DEFAULT '';
+ALTER TABLE research_todos ADD COLUMN date_only INTEGER NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX research_identity ON research_todos(account_id, uuid);
+CREATE INDEX IF NOT EXISTS thread_message_lookup ON thread_ids(account_id, msgid COLLATE NOCASE);
+CREATE TABLE hue_meta(
+  account_id INTEGER PRIMARY KEY REFERENCES accounts ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 0, cursor TEXT NOT NULL DEFAULT '',
+  synced INTEGER, error TEXT
+);
+CREATE TABLE hue_events(
+  account_id INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE,
+  kind TEXT NOT NULL, uuid TEXT NOT NULL, event TEXT NOT NULL, dirty INTEGER NOT NULL,
+  PRIMARY KEY(account_id,kind,uuid)
+) WITHOUT ROWID;
+PRAGMA user_version = 3;
+`
+
 export class Db {
   readonly raw: DatabaseSync
   private depth = 0
@@ -99,6 +120,7 @@ export class Db {
     const { user_version } = this.get<{ user_version: number }>('PRAGMA user_version')!
     if (user_version === 0) this.tx(() => { this.raw.exec(schema); this.raw.exec(migrationV2) })
     else if (user_version < 2) this.tx(() => this.raw.exec(migrationV2))
+    if (user_version < 3) this.tx(() => this.raw.exec(migrationV3))
   }
 
   all<T>(sql: string, ...args: SQLInputValue[]): T[] {

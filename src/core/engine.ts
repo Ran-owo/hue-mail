@@ -7,6 +7,9 @@ import {
   type ServerConfig, type Settings, type SyncStatus, type Template, type ThreadItem, type ThreadPage, type ThreadQuery, type View,
 } from '../shared/types.ts'
 import type { ProjectLink, ResearchTodo, ResearchTodoInput } from '../shared/research.ts'
+import { ResearchStore } from './research-store.ts'
+import { ImapSyncTransport } from './imap-sync-transport.ts'
+import { reserved, school } from './folder-policy.ts'
 import { preset } from '../shared/providers.ts'
 import { authorizeMicrosoft, exchange, type MicrosoftTokens } from './microsoft.ts'
 import { AttachmentCache } from './attachment-cache.ts'
@@ -37,6 +40,7 @@ interface AccountRow { id: number; email: string; name: string; signature: strin
 export class Engine implements CoreApi {
   private readonly db: Db
   private readonly opts: EngineOptions
+  readonly research: ResearchStore
   private readonly draftStore: Drafts
   private readonly sender: Sender
   private readonly syncs = new Map<number, AccountSync>()
@@ -47,6 +51,7 @@ export class Engine implements CoreApi {
     this.opts = opts
     mkdirSync(opts.dir, { recursive: true })
     this.db = new Db(join(opts.dir, 'mail.db'))
+    this.research = new ResearchStore(this.db)
     this.attachmentCache = new AttachmentCache(this.db, opts.dir)
     this.draftStore = new Drafts(this.db, join(opts.dir, 'drafts'), async (id, part) => {
       const { data, meta } = await this.attachment(id, part)
@@ -104,6 +109,14 @@ export class Engine implements CoreApi {
 
   private startSync(accountId: number): void {
     const sync = new AccountSync(this.db, accountId, () => this.credentials(accountId), {
+      research: async client => {
+        if (!this.research.status(accountId).enabled) return
+        const account = this.account(accountId)
+        if (!school(account.email) || account.imapHost.toLowerCase() !== 'imap.exmail.qq.com' || !account.imapSecure || account.imapPort !== 993) return
+        await this.research.exchange(accountId, new ImapSyncTransport(account.email, client))
+        this.changed(accountId)
+      },
+      school: school(this.account(accountId).email),
       status: (status) => this.opts.emit({ type: 'status', status }),
       changed: () => this.changed(accountId),
       arrived: (ids) => this.arrived(accountId, ids),
@@ -269,8 +282,8 @@ export class Engine implements CoreApi {
     return getCounts(this.db, accountId)
   }
 
-  private folderRow(id: number): { id: number; account_id: number; path: string; role: Role | null } {
-    const f = this.db.get<{ id: number; account_id: number; path: string; role: Role | null }>('SELECT * FROM folders WHERE id = ?', id)
+  private folderRow(id: number): { id: number; account_id: number; path: string; name: string; role: Role | null } {
+    const f = this.db.get<{ id: number; account_id: number; path: string; name: string; role: Role | null }>('SELECT * FROM folders WHERE id = ?', id)
     if (!f) throw new Error('文件夹不存在')
     return f
   }
@@ -287,11 +300,14 @@ export class Engine implements CoreApi {
 
   async renameFolder(folderId: number, name: string): Promise<void> {
     const f = this.folderRow(folderId)
+    if (school(this.account(f.account_id).email) && (reserved(name) || reserved(f.name))) throw Error('这是科研同步专用文件夹。')
     const sync = this.syncs.get(f.account_id)!
     try {
       const client = await sync.connection()
       const info = (await client.list()).find((x) => x.path === f.path)
       if (!info) throw new Error('文件夹已不在服务器上')
+      if (school(this.account(f.account_id).email) && info.delimiter && name.split(info.delimiter).some(reserved))
+        throw Error('这是科研同步专用文件夹。')
       const { newPath } = await client.mailboxRename(f.path, [info.parentPath, name.trim()].filter(Boolean))
       this.db.run('UPDATE folders SET path = ?, name = ? WHERE id = ?', newPath, name.trim(), folderId)
       await sync.listFolders(client)
@@ -302,6 +318,7 @@ export class Engine implements CoreApi {
 
   async deleteFolder(folderId: number): Promise<void> {
     const f = this.folderRow(folderId)
+    if (school(this.account(f.account_id).email) && reserved(f.name)) throw Error('这是科研同步专用文件夹。')
     const sync = this.syncs.get(f.account_id)!
     const trash = sync.folders().find((x) => x.role === 'trash')
     if (!trash) throw new Error('服务器上没有“已删除”文件夹')
@@ -614,54 +631,25 @@ export class Engine implements CoreApi {
 
   // —— 科研待办与课题会话关联 ——
 
-  researchTodos(project?: string): ResearchTodo[] {
-    interface Row {
-      id: number; account_id: number | null; thread_id: number | null; project: string
-      title: string; note: string; due_at: number | null; done: number; created_at: number; updated_at: number
-    }
-    const rows = project
-      ? this.db.all<Row>('SELECT * FROM research_todos WHERE project = ? ORDER BY done ASC, due_at IS NULL ASC, due_at ASC, updated_at DESC', project)
-      : this.db.all<Row>('SELECT * FROM research_todos ORDER BY done ASC, due_at IS NULL ASC, due_at ASC, updated_at DESC')
-    return rows.map((r) => ({
-      id: r.id, accountId: r.account_id, threadId: r.thread_id, project: r.project,
-      title: r.title, note: r.note, dueAt: r.due_at, done: r.done !== 0,
-      createdAt: r.created_at, updatedAt: r.updated_at,
-    }))
+  hueSyncStatus(a:number) { return this.research.status(a) }
+  setHueSyncEnabled(a:number, on:boolean) {
+    const user = this.account(a)
+    if (on && (user.imapHost.toLowerCase() !== 'imap.exmail.qq.com' || !user.imapSecure || user.imapPort !== 993))
+      throw Error('同步仅支持校园邮箱的官方 IMAP 服务器。')
+    const status = this.research.enable(a,on)
+    if (on) this.sync(a)
+    return status
   }
-
-  saveResearchTodo(input: ResearchTodoInput): ResearchTodo {
-    const title = input.title.trim().slice(0, 200)
-    if (!title) throw new Error('请填写待办标题。')
-    const note = (input.note ?? '').trim().slice(0, 500)
-    const project = (input.project ?? '').trim().slice(0, 60)
-    const dueAt = typeof input.dueAt === 'number' && Number.isFinite(input.dueAt) ? Math.trunc(input.dueAt) : null
-    const now = Date.now()
-    if (input.id) {
-      this.db.run(
-        'UPDATE research_todos SET project = ?, title = ?, note = ?, due_at = ?, updated_at = ? WHERE id = ?',
-        project, title, note, dueAt, now, input.id,
-      )
-      const updated = this.researchTodos().find((t) => t.id === input.id)
-      if (!updated) throw new Error('待办事项不存在。')
-      return updated
-    }
-    const { id } = this.db.run(
-      'INSERT INTO research_todos (account_id, thread_id, project, title, note, due_at, done, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)',
-      input.accountId ?? null, input.threadId ?? null, project, title, note, dueAt, now, now,
-    )
-    return {
-      id, accountId: input.accountId ?? null, threadId: input.threadId ?? null,
-      project, title, note, dueAt, done: false, createdAt: now, updatedAt: now,
-    }
+  syncResearch(a:number) {
+    if (!this.research.status(a).enabled) throw Error('请先开启科研同步。')
+    this.sync(a)
   }
-
-  toggleResearchTodo(id: number, done: boolean): void {
-    this.db.run('UPDATE research_todos SET done = ?, updated_at = ? WHERE id = ?', done ? 1 : 0, Date.now(), id)
-  }
-
-  deleteResearchTodo(id: number): void {
-    this.db.run('DELETE FROM research_todos WHERE id = ?', id)
-  }
+  researchProjects(a:number) { return this.research.projects(a) }
+  createResearchProject(a:number,name:string) { return this.research.project(a,name) }
+  researchTodos(project?:string) { return this.research.todos(project) }
+  saveResearchTodo(input: ResearchTodoInput): ResearchTodo { return this.research.save(input) }
+  toggleResearchTodo(id:number,done:boolean) { this.research.change(id,done) }
+  deleteResearchTodo(id:number) { this.research.change(id,null) }
 
   projectThreads(project: string, accountId: number): ProjectLink[] {
     interface Row {
@@ -678,6 +666,7 @@ export class Engine implements CoreApi {
       ORDER BY l.linked_at DESC
     `, project, accountId)
     return rows.map((r) => ({
+      ...this.research.linkInfo(r.account_id,r.project,r.thread_id),
       project: r.project, accountId: r.account_id, threadId: r.thread_id,
       subject: r.subject ?? '（邮件已移除）', snippet: r.snippet ?? '',
       date: r.date ?? r.linked_at, linkedAt: r.linked_at,
@@ -685,19 +674,11 @@ export class Engine implements CoreApi {
   }
 
   linkProjectThread(project: string, accountId: number, threadId: number): void {
-    const name = project.trim().slice(0, 60)
-    if (!name) throw new Error('请先选择课题项目。')
-    this.db.run(
-      'INSERT OR REPLACE INTO research_project_threads (project, account_id, thread_id, linked_at) VALUES (?, ?, ?, ?)',
-      name, accountId, threadId, Date.now(),
-    )
+    this.research.link(accountId,project,threadId)
   }
 
-  unlinkProjectThread(project: string, accountId: number, threadId: number): void {
-    this.db.run(
-      'DELETE FROM research_project_threads WHERE project = ? AND account_id = ? AND thread_id = ?',
-      project, accountId, threadId,
-    )
+  unlinkProjectThread(project:string, accountId:number, threadId:number) {
+    this.research.link(accountId,project,threadId,true)
   }
 
   settings(): Settings {

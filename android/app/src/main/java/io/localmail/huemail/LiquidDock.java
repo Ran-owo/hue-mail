@@ -12,9 +12,10 @@ import android.widget.*;
 final class LiquidDock extends LinearLayout {
   private final MailActivity app;
   private final float dp;
-  private final LinearLayout[] cells = new LinearLayout[3];
-  private final Symbol[] marks = new Symbol[3];
-  private final TextView[] captions = new TextView[3];
+  private static final String[] NAMES = {"收件箱","星标","归档","科研"};
+  private final LinearLayout[] cells = new LinearLayout[NAMES.length];
+  private final Symbol[] marks = new Symbol[cells.length];
+  private final TextView[] captions = new TextView[cells.length];
   private final Spring travel, pressure, presence;
   private final LiquidSurface surface;
   private final int slop;
@@ -92,14 +93,14 @@ final class LiquidDock extends LinearLayout {
       setOutlineAmbientShadowColor(0xff213964);
       setOutlineSpotShadowColor(0xff213964);
     }
-    String[] names={"收件箱","星标","归档"}, ids={"inbox","star","archive"};
+    String[] ids={"inbox","star","archive","research"};
     for(int i=0;i<cells.length;i++){
       final int index=i;
       LinearLayout cell=cells[i]=a.add(this,a.column(),0,Screen.FULL,0,1);
       cell.setGravity(Gravity.CENTER);
       cell.setFocusable(true);
       cell.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-      cell.setContentDescription(names[i]);
+      cell.setContentDescription(NAMES[i]);
       cell.setAccessibilityDelegate(new AccessibilityDelegate(){
         @Override public void onInitializeAccessibilityNodeInfo(View v,AccessibilityNodeInfo info){
           super.onInitializeAccessibilityNodeInfo(v,info);
@@ -108,7 +109,7 @@ final class LiquidDock extends LinearLayout {
         }
       });
       marks[i]=a.add(cell,new Symbol(a,ids[i],a.SOFT),24,24);
-      captions[i]=a.add(cell,a.center(names[i],11,a.SOFT,false),Screen.FULL,Screen.AUTO,1,0);
+      captions[i]=a.add(cell,a.center(NAMES[i],11,a.SOFT,false),Screen.FULL,Screen.AUTO,1,0);
       captions[i].setSingleLine();
       marks[i].setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
       captions[i].setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -124,7 +125,7 @@ final class LiquidDock extends LinearLayout {
   }
 
   private float step(){
-    return Math.max(1,(getWidth()-getPaddingLeft()-getPaddingRight())/3f);
+    return Math.max(1,(getWidth()-getPaddingLeft()-getPaddingRight())/(float)cells.length);
   }
 
   private float relative(float x){
@@ -132,13 +133,13 @@ final class LiquidDock extends LinearLayout {
   }
 
   private int index(float x){
-    return Math.min(2,Math.max(0,Math.round(relative(x))));
+    return Math.min(cells.length-1,Math.max(0,Math.round(relative(x))));
   }
 
   private void redraw(){
     if (pressure==null || travel==null || presence==null) return;
     float p=pressure.value;
-    for(int i=0;i<3;i++){
+    for(int i=0;i<cells.length;i++){
       float weight=Math.max(0,1-Math.abs(i-travel.value))*presence.value;
       float scale=1+weight*(.052f-.092f*p);
       marks[i].setScaleX(scale);
@@ -151,7 +152,7 @@ final class LiquidDock extends LinearLayout {
 
   void palette(){
     int hot=pointer>=0 && !cancelled ? preview : chosen;
-    for(int i=0;i<3;i++){
+    for(int i=0;i<cells.length;i++){
       boolean focus=i==hot;
       int ink=focus ? (app.dark ? 0xffd7eeff:0xff054ac6) : (app.dark?0xffc4d2e9:0xff394c6a);
       marks[i].ink=ink;
@@ -186,7 +187,8 @@ final class LiquidDock extends LinearLayout {
   private void activate(int i){
     if(lastTick!=i)app.tactile.tick(this,false);
     lastTick=-1;
-    app.navigate(app.tabKeys[i]);
+    if(i==app.tabKeys.length) app.showResearch();
+    else app.navigate(app.tabKeys[i]);
     select(app.requestedTab());
   }
 
@@ -248,7 +250,7 @@ final class LiquidDock extends LinearLayout {
             palette();
           }
           travel.tune(2050,.94f);
-          travel.to(Math.max(-.05f,Math.min(2.05f,relative(touchX))),motion());
+          travel.to(Math.max(-.05f,Math.min(cells.length-1+.05f,relative(touchX))),motion());
         }
         invalidate();
       }

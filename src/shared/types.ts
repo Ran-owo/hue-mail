@@ -274,6 +274,11 @@ export interface Api extends ResearchApi {
   templates(): Template[]
   saveTemplate(template: Template): void
   deleteTemplate(id: number): void
+  hueSyncStatus(accountId: number): import('./research.ts').HueSyncStatus
+  setHueSyncEnabled(accountId: number, enabled: boolean): import('./research.ts').HueSyncStatus
+  syncResearch(accountId: number): void
+  researchProjects(accountId: number): import('./research.ts').ResearchProject[]
+  createResearchProject(accountId: number, name: string): import('./research.ts').ResearchProject
   researchTodos(project?: string): import('./research.ts').ResearchTodo[]
   saveResearchTodo(input: import('./research.ts').ResearchTodoInput): import('./research.ts').ResearchTodo
   toggleResearchTodo(id: number, done: boolean): void

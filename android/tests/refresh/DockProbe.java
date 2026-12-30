@@ -10,7 +10,7 @@ public final class DockProbe {
       if(!Float.isFinite(p))throw new AssertionError("non-finite");
     },()->now);
     boolean page=kind.equals("page");
-    float goal=page?0:2;
+    float goal=page?0:3;
     s.snap(page?1:0);
     s.to(goal,true);
     float min=1,max=0;
@@ -27,7 +27,7 @@ public final class DockProbe {
       if(s.value>max)max=s.value;
       if(s.value<min)min=s.value;
     }
-    if(s.running() || s.value!=goal || s.velocity!=0 || min<-.14f || max>(page?1.01f:2.14f))
+    if(s.running() || s.value!=goal || s.velocity!=0 || min<-.14f || max>(page?1.01f:3.14f))
       throw new AssertionError("unstable "+kind+" "+min+" "+max);
     System.out.printf(Locale.ROOT,"%d,%s,%b,%.4f,%.4f,%.1f,PASS%n",hz,kind,reverse,min,max,(now-1e9)/1e6);
   }

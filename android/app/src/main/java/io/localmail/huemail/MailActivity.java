@@ -67,6 +67,7 @@ public final class MailActivity extends Screen {
     for (String name : clients.keySet())
       if (id.equals(OfflineStore.id(name))) {
         dismiss();
+        leaveResearch();
         if (name.equals(account)) {
           if (!location.equals(Mailbox.IN)) navigate(Mailbox.IN);
           else refresh(false);
@@ -185,7 +186,7 @@ public final class MailActivity extends Screen {
   void expired() {
     String previous = account;
     clients.remove(previous);
-    forget(previous);
+    forget(previous, false);
     disconnect();
     login(previous);
     warn("客户端授权已失效，请重新输入授权码。");
@@ -234,19 +235,24 @@ public final class MailActivity extends Screen {
     data = incoming;
     incoming = null;
     offline = false;
+    scheduleResearch();
     limit = Mailbox.PAGE;
     applyFilter(false);
     persist();
   }
 
-  void forget(String user) {
+  void forget(String user, boolean eraseResearch) {
     if (user == null || user.isEmpty()) return;
     vault.remove(user);
     NewMailJob.disable(this, user);
     sessions.remove(user);
     recent.remove(user);
     people.remove(user);
-    worker.execute(() -> new OfflineStore(this, user).clear());
+    worker.execute(() -> {
+      new OfflineStore(this,user).clear();
+      if (eraseResearch) ResearchSync.clear(this,user);
+      else if (Mailbox.school(user)) ResearchSync.enable(this,user,false);
+    });
   }
 
   boolean remembered(String name) {
@@ -258,6 +264,7 @@ public final class MailActivity extends Screen {
     offline = false;
     incoming = null;
     syncing = false;
+    if (research != null) research.reset();
     stored = !demo && remembered(name);
     snapshot = sessions.computeIfAbsent(name, k -> stored ? disk : new MailSnapshot());
   }
@@ -381,6 +388,7 @@ public final class MailActivity extends Screen {
     pageSlide = null;
     openingFolder = null;
     dock = null;
+    research = null;
     refreshButton = null;
     headerCount = null;
     title = null;
@@ -585,7 +593,7 @@ public final class MailActivity extends Screen {
               vault.remove(user);
               toast("本机未能保存登录信息，下次需要重新登录");
             }
-          if (!remember.isChecked()) forget(user);
+          if (!remember.isChecked()) forget(user, false);
           sessionFor(user, p.getValue());
           inbox();
           persist();
@@ -593,7 +601,7 @@ public final class MailActivity extends Screen {
         e -> {
           disconnect();
           if (e instanceof AuthenticationFailedException && automatic) {
-            forget(user);
+            forget(user, false);
             clients.remove(user);
           }
           unlock();
@@ -670,7 +678,7 @@ public final class MailActivity extends Screen {
   void logout() {
     String previous = demo ? "" : account;
     if (!demo) {
-      forget(account);
+      forget(account, true);
       clients.remove(account);
     } else {
       for (String k : testBoxes.keySet()) {
@@ -736,6 +744,100 @@ public final class MailActivity extends Screen {
           });
   }
 
+  void scheduleResearch() {
+    if (demo || !stored || offline || box == null || !ResearchSync.enabled(this, account)) return;
+    String user = account;
+    Mailbox current = box;
+    worker.execute(() -> {
+      ResearchSync.background(this, user, current);
+      runOnUiThread(() -> {
+        if (!isDestroyed() && current == box && user.equals(account) && inResearch()) research.reload();
+      });
+    });
+  }
+
+  void researchTodo(Mailbox.Item message) {
+    ResearchPanel panel = research;
+    String mid = message == null ? null : HueSync.mid(message.messageId);
+    LinearLayout form = menuSheet("新建科研待办");
+    EditText title = field("待办标题", InputType.TYPE_CLASS_TEXT);
+    EditText project = field("课题名（可选）", InputType.TYPE_CLASS_TEXT);
+    EditText note = field("备注（可选）", InputType.TYPE_CLASS_TEXT);
+    EditText ddl = field("例如 2027-05-01 17:00 AoE", InputType.TYPE_CLASS_TEXT);
+    for (EditText field : new EditText[] {title, project, note, ddl}) {
+      add(form, field, FULL, 48, 10, 0);
+      root.coat(field, 16, Glass.LIGHT);
+      pad(field, 12, 0, 0);
+    }
+    if (message == null) project.setText(research.filter);
+    if (message != null) title.setText(MailSnapshot.limit(message.subject, 200));
+    String hint =
+        message == null ? "" : mid == null ? "邮件缺少有效 Message-ID，此待办无法关联原信。\n" : "将关联原信，开启同步后会上传标题和邮件标识。\n";
+    block(form, text(hint + "截止时间可留空。未写时区时按北京时间计算，只填日期则截至当天 23:59:59。", 14, SOFT, false), 12);
+    block(
+        form,
+        action(
+            "保存待办",
+            true,
+            () -> {
+              String t = title.getText().toString().trim(),
+                  p = project.getText().toString().trim(),
+                  n = note.getText().toString().trim(),
+                  d = ddl.getText().toString().trim();
+              if (t.isEmpty() || t.length() > 200 || p.length() > 60 || n.length() > 500) {
+                toast("标题 1 至 200 字，课题名最多 60 字，备注最多 500 字");
+                return;
+              }
+              task(
+                  () -> panel.access(s -> s.todo(p, t, n, d, null, mid)),
+                  id -> {
+                    if (form.isAttachedToWindow()) {
+                      hideKeys();
+                      dismiss();
+                    }
+                    panel.saved(p);
+                  },
+                  error ->
+                      toast(
+                          error instanceof java.time.DateTimeException
+                                  || error instanceof IllegalArgumentException
+                              ? "请检查日期、时间和时区，夏令时切换时可指定 UTC 偏移"
+                              : "未能保存待办，请检查本机缓存"));
+            }),
+        18);
+  }
+
+  ResearchPanel research;
+
+  boolean inResearch() {
+    return research != null && research.getVisibility() == View.VISIBLE;
+  }
+
+  void showResearch() {
+    if (busy || !selected.isEmpty()) {
+      toast("正在处理，请稍候");
+      return;
+    }
+    endSwipe();
+    hideKeys();
+    search.clearFocus();
+    normal.setVisibility(View.GONE);
+    contentList.setVisibility(View.GONE);
+    floating.setVisibility(View.GONE);
+    research.setVisibility(View.VISIBLE);
+    dock.select(requestedTab());
+    research.reload();
+  }
+
+  void leaveResearch() {
+    if (!inResearch()) return;
+    research.setVisibility(View.GONE);
+    normal.setVisibility(View.VISIBLE);
+    contentList.setVisibility(View.VISIBLE);
+    floating.setVisibility(View.VISIBLE);
+    dock.select(requestedTab());
+  }
+
   void settings() {
     LinearLayout p = menuSheet(demo ? "预览账号" : "邮箱账号");
     block(
@@ -757,6 +859,8 @@ public final class MailActivity extends Screen {
               ? (NewMailJob.canNotify(this) ? "已开启" : "系统已关闭")
               : "未开启",
           this::newMailSetting);
+    if (stored && !demo && Mailbox.school(account))
+      menuRow(p,"refresh","科研同步",ResearchSync.enabled(this,account)?"已开启":"未开启",research::syncMenu);
     if (stored)
       menuRow(
           p,
@@ -809,7 +913,8 @@ public final class MailActivity extends Screen {
                 logout();
                 return;
               }
-              sheet("退出当前账号？", "将清除该账号在本机保存的授权码。服务器上的邮件和其他账号都会保留。", "确认退出", this::logout);
+              sheet(
+                  "退出当前账号？", "将清除本机授权码、离线缓存和科研记录，未同步的修改也会丢失。服务器记录和其他账号会保留。", "确认退出", this::logout);
             }),
         14);
   }
@@ -931,7 +1036,7 @@ public final class MailActivity extends Screen {
           worker.execute(next::close);
           applyFilter(false);
           if (e instanceof AuthenticationFailedException) {
-            forget(name);
+            forget(name, false);
             clients.remove(name);
           }
           sheet("未能切换账号", problem(e), "知道了", () -> {});
@@ -962,10 +1067,10 @@ public final class MailActivity extends Screen {
         () ->
             sheet(
                 "清除所有登录信息？",
-                "不影响服务器邮件。",
+                "将删除已保存账号的本机科研记录，包括未同步的修改。服务器记录会保留。",
                 "确认清除",
                 () -> {
-                  for (String[] a : vault.accounts()) forget(a[0]);
+                  for (String[] a : vault.accounts()) forget(a[0], true);
                   vault.clear();
                   clients.clear();
                   login("");
@@ -978,7 +1083,8 @@ public final class MailActivity extends Screen {
         "打开正文会自动标为已读，点信封可改回未读。列表只读取摘要，不改变状态。\n\n"
             + "输入关键字会搜索已加载的邮件，在键盘上点搜索可查当前文件夹的主题和收发件人。\n\n"
             + "右滑可切换已读、星标或移动。左滑可归档、打开更多或移至已删除。长按或点头像多选，顶部可全选当前列表。\n\n"
-            + "底部可点按或按住滑动切换，松手后打开对应页面。所有文件夹都在左上角侧栏。点右上角头像可关闭轻触反馈。\n\n星标汇集收件箱和归档。首次归档会按需创建 Archive 文件夹。左上角打开侧栏，点笔形按钮编辑收藏夹。\n\n"
+            + "底部可点按或按住滑动切换，松手后打开对应页面。所有文件夹都在左上角侧栏。点右上角头像可关闭轻触反馈。\n\n"
+            + "星标汇集收件箱和归档。优先使用已有的归档目录，缺少时创建「归档」。左上角打开侧栏，点笔形按钮编辑收藏夹。\n\n"
             + "回复和转发只引用可见正文，附件需重新添加。发信前请核对收件人。",
         "知道了",
         () -> {});
@@ -1558,6 +1664,11 @@ public final class MailActivity extends Screen {
     }
     LinearLayout p = menuSheet("邮件操作");
     block(p, one(m.subject, 14, SOFT, false), 8);
+    if (demo || (stored && Mailbox.school(account))) {
+      menuRow(p,"history","转为科研待办","",()->researchTodo(m));
+      String mid = HueSync.mid(m.messageId);
+      if (mid != null) menuRow(p,"research","关联到课题","",()->research.linkMail(mid));
+    }
     menuRow(
         p,
         "history",
@@ -1710,6 +1821,10 @@ public final class MailActivity extends Screen {
       finish();
       return;
     }
+    if (inResearch()) {
+      leaveResearch();
+      return;
+    }
     if (data != null) {
       if (!selected.isEmpty()) {
         leaveSelection();
@@ -1839,12 +1954,17 @@ public final class MailActivity extends Screen {
   private Spring pageSlide;
 
   int requestedTab(){
+    if (inResearch()) return tabKeys.length;
     String target=openingFolder!=null?openingFolder:location;
     for(int i=0;i<tabKeys.length;i++) if(tabKeys[i].equals(target))return i;
     return -1;
   }
 
   void navigate(String key) {
+    if (inResearch()) {
+      leaveResearch();
+      if (key.equals(location)) return;
+    }
     if (busy) {
       // Only coalesce folder changes. Never replace a send, a flag write or another account's work.
       if (openingFolder != null) {
@@ -1917,6 +2037,7 @@ public final class MailActivity extends Screen {
   }
 
   void enterFolder() {
+    leaveResearch();
     category = "";
     serverQuery = "";
     localPage = null;
@@ -2028,6 +2149,7 @@ public final class MailActivity extends Screen {
   }
 
   void inbox() {
+    scheduleResearch();
     root.reading = true;
     FrameLayout stage = new FrameLayout(this);
     LinearLayout pane = column();
@@ -2140,6 +2262,7 @@ public final class MailActivity extends Screen {
     add(foot, new Space(this), FULL, 65);
     list.addFooterView(foot, null, false);
     list.setAdapter(rows);
+    research = add(pane, new ResearchPanel(this), FULL, 0, 0, 1);
     dock = add(pane, new LiquidDock(this), width(392,18),62,8,0);
     displayedTab=requestedTab();
     dock.select(displayedTab);
@@ -2255,6 +2378,7 @@ public final class MailActivity extends Screen {
           applyFilter(!more);
           persist();
           if (more) list.setSelectionFromTop(offset, top);
+          else scheduleResearch();
         },
         e -> {
           applyFilter(false);

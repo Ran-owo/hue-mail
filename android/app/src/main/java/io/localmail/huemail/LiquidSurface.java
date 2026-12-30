@@ -1,7 +1,7 @@
 package io.localmail.huemail;
 
 import android.graphics.*;
-import android.view.View;
+import android.view.ViewGroup;
 
 /** A frosted tray, a clear inset lens and a travelling highlight. No bitmap allocation in draw(). */
 final class LiquidSurface {
@@ -66,12 +66,12 @@ final class LiquidSurface {
     return saved;
   }
 
-  void draw(Canvas c,View view,float slot,float velocity,float compression,float amount,float x,float y){
+  void draw(Canvas c,ViewGroup view,float slot,float velocity,float compression,float amount,float x,float y){
     canvas=c;
     int theme=glass.night?1:0;
     boolean night=glass.night;
     float w=view.getWidth(),h=view.getHeight(),pad=view.getPaddingLeft();
-    float pitch=(w-2*pad)/3, strength=Math.max(0,Math.min(1,compression));
+    float pitch=(w-2*pad)/view.getChildCount(), strength=Math.max(0,Math.min(1,compression));
     float speed=Math.min(1, Math.abs(velocity)/10);
     float insetX=.9f*dp;
     track.set(insetX,dp,w-insetX,h-dp);
@@ -97,7 +97,7 @@ final class LiquidSurface {
       float lo=Math.max(3.25f*dp,cx-half),hi=Math.min(w-3.25f*dp,cx+half);
       // Limit compression at the edges while still letting the lens rebound.
       if(hi-lo<pitch*.925f){
-        if(slot<1)hi=lo+pitch*.925f;else lo=hi-pitch*.925f;
+        if(cx<w/2)hi=lo+pitch*.925f;else lo=hi-pitch*.925f;
       }
       lens.set(lo,cy-ry,hi,cy+ry);
       int group=reveal<.999f?c.saveLayerAlpha(track,Math.round(reveal*255)):-1;

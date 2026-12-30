@@ -71,6 +71,7 @@ public final class NewMailJob extends JobService {
     if (active != job || !enabled(this, pair[0]) || !canNotify(this)) return;
     try (Mailbox box = new Mailbox(pair[0], pair[1])) {
       Mailbox.Page page = box.notificationPage();
+      ResearchSync.background(this,pair[0],box);
       synchronized (NewMailJob.class) {
         if (active != job || !enabled(this, pair[0]) || !canNotify(this)) return;
         SharedPreferences settings = prefs(this);

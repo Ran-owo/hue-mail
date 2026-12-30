@@ -37,6 +37,11 @@ final class Symbol extends View {
     p.setStrokeCap(Paint.Cap.ROUND);
     p.setStrokeJoin(Paint.Join.ROUND);
     switch (id) {
+      case "research":
+        line(c, 8, 3, 16, 3);
+        line(c, 10, 3, 10, 9, 3.5f, 19, 4.5f, 21, 19.5f, 21, 20.5f, 19, 14, 9, 14, 3);
+        line(c, 7, 14, 10, 13, 14, 15, 17, 14);
+        break;
       case "vibration":
         c.drawRoundRect(7,4,17,20,2,2,p);
         line(c,4,8,4,16);

@@ -1,4 +1,5 @@
 import type { ImapFlow } from 'imapflow'
+import { archivePath, ARCHIVE_DEFAULT, reserved } from './folder-policy.ts'
 import type { Role, SyncStatus } from '../shared/types.ts'
 import type { Db } from './db.ts'
 import { createClient, explain, fetchBodies, fetchHeaders, folderRole, isAuthError, type Credentials } from './imap.ts'
@@ -14,6 +15,8 @@ export interface SyncHooks {
   arrived(ids: number[]): void
   /** 每轮推送前调用，用于上传草稿 */
   beforePush(sync: AccountSync): Promise<void>
+  school?: boolean
+  research?(client: ImapFlow): Promise<void>
   offlineDays(): number
   /** 有尚未到静默期的草稿时，返回应当再次同步的时间 */
   draftDue(accountId: number): number | null
@@ -137,7 +140,7 @@ export class AccountSync {
     await w.mailboxOpen('INBOX', { readOnly: true })
     w.on('exists', poke)
     w.on('expunge', poke)
-    w.on('flags', poke)
+    w.on('flags', () => { this.lastFull = 0; poke() })
   }
 
   async stop(): Promise<void> {
@@ -174,18 +177,32 @@ export class AccountSync {
     }
     await this.push(client)
     if (full) this.lastFull = Date.now()
+    await this.hooks.research?.(client)
     await this.prefetch(client)
   }
 
   async listFolders(client: ImapFlow): Promise<void> {
     const list = (await client.list()).filter((f) => !f.flags.has('\\Noselect') && !f.flags.has('\\NonExistent'))
+    const archive = archivePath(list)
+    if (this.hooks.school) {
+      for (let i = list.length - 1; i >= 0; i--) if (reserved(list[i].name)) list.splice(i, 1)
+    }
     this.db.tx(() => {
+      // Resolve a provisional archive before upserting actual paths (including a second alias).
+      const pending = this.folders().find(f => f.pending && f.role === 'archive')
+      if (archive && pending) {
+        const existing = this.folders().find(f => f.path === archive && f.id !== pending.id)
+        if (existing) {
+          this.db.run('UPDATE messages SET folder_id = ? WHERE folder_id = ?', existing.id, pending.id)
+          this.db.run('DELETE FROM folders WHERE id = ?', pending.id)
+        } else this.db.run('UPDATE folders SET path = ?, pending = 0 WHERE id = ?', archive, pending.id)
+      }
       const taken = new Set<Role>()
       for (const f of list) {
-        let role = folderRole(f)
+        let role = f.path === archive ? 'archive' as const : folderRole(f)
+        if (role === 'archive' && f.path !== archive) role = null
         if (role && taken.has(role)) role = null
         if (role) taken.add(role)
-        if (role === 'archive') this.db.run('UPDATE folders SET path = ?, pending = 0 WHERE account_id = ? AND pending = 1', f.path, this.accountId)
         this.db.run(
           `INSERT INTO folders (account_id, path, name, role) VALUES (?, ?, ?, ?)
            ON CONFLICT DO UPDATE SET name = excluded.name, role = excluded.role, pending = 0`,
@@ -199,7 +216,7 @@ export class AccountSync {
       }
       // 归档文件夹只在第一次真正归档时才到服务器上创建
       if (!this.folders().some((f) => f.role === 'archive')) {
-        this.db.run("INSERT INTO folders (account_id, path, name, role, pending) VALUES (?, '归档', '归档', 'archive', 1)", this.accountId)
+        this.db.run("INSERT INTO folders (account_id, path, name, role, pending) VALUES (?, ?, ?, 'archive', 1)", this.accountId, ARCHIVE_DEFAULT, ARCHIVE_DEFAULT)
       }
     })
     this.lastList = Date.now()
@@ -210,6 +227,9 @@ export class AccountSync {
   async createFolder(name: string): Promise<string> {
     const client = await this.connection()
     const all = await client.list()
+    if (this.hooks.school && (reserved(name) || all.some(f => f.delimiter && name.split(f.delimiter).some(reserved)))) {
+      throw Error('这是科研同步专用文件夹。')
+    }
     const parent = all.find((f) => f.name === '其他文件夹')
     const { path } = await client.mailboxCreate(parent ? [parent.path, name] : [name])
     return path
@@ -259,7 +279,8 @@ export class AccountSync {
       for (const [target, group] of Map.groupBy(rows, (r) => r.folder_id)) {
         let dest = pathOf(target)
         if (dest.pending) {
-          const path = await this.createFolder(dest.name)
+          // A different device may already have created it since the last LIST.
+          const path = archivePath(await client.list()) ?? await this.createFolder(dest.name)
           this.db.run('UPDATE folders SET path = ?, pending = 0 WHERE id = ?', path, target)
           dest = pathOf(target)
         }

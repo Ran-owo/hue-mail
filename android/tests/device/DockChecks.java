@@ -22,7 +22,7 @@ public final class DockChecks extends Instrumentation {
     try {a.dock.dispatchTouchEvent(event);} finally {event.recycle();}
   }
   void tap(int index) {
-    float x=(index+.5f)/3;
+    float x=(index+.5f)/a.dock.getChildCount();
     touch(0,x,.5f);touch(1,x,.5f);
   }
   public void onCreate(Bundle b) {super.onCreate(b);start();}
@@ -41,11 +41,16 @@ public final class DockChecks extends Instrumentation {
       ui(()->{require(!a.starting && a.email!=null,"login");a.startDemo();});
       SystemClock.sleep(900);
       ui(()->{
-        require(a.dock.getWidth()>0 && a.dock.getChildCount()==3 && a.demo,"layout");
+        require(a.dock.getWidth()>0 && a.dock.getChildCount()==4 && a.demo,"layout");
         require(a.dock.getChildAt(0).isSelected(),"initial");
         tap(1);require(a.location.equals(Mailbox.STAR) && a.dock.getChildAt(1).isSelected(),"star");
         tap(2);require(a.location.equals(Mailbox.ARCH) && a.dock.getChildAt(2).isSelected(),"archive");
-        touch(0,.83f,.5f);touch(2,.48f,.5f);
+        tap(3);
+        require(a.inResearch() && a.dock.getChildAt(3).isSelected(),"research");
+        require(a.floating.getVisibility()==View.GONE && a.location.equals(Mailbox.ARCH),"preserve mail");
+        a.back();
+        require(!a.inResearch() && a.dock.getChildAt(2).isSelected(),"back from research");
+        touch(0,.63f,.5f);touch(2,.48f,.5f);
         require(a.location.equals(Mailbox.ARCH),"no fetch on preview");
         touch(2,.16f,.5f);touch(1,.16f,.5f);
         require(a.location.equals(Mailbox.IN) && a.dock.getChildAt(0).isSelected(),"drag");
@@ -61,7 +66,7 @@ public final class DockChecks extends Instrumentation {
         require(a.dock.getVisibility()==View.VISIBLE,"restore after selection");
         a.drawer();require(a.shade!=null,"drawer");a.dismiss();
         a.navigate(Mailbox.SENT);
-        for(int i=0;i<3;i++)require(!a.dock.getChildAt(i).isSelected(),"wrong selection in drawer folder");
+        for(int i=0;i<a.dock.getChildCount();i++)require(!a.dock.getChildAt(i).isSelected(),"wrong selection in drawer folder");
         a.applyMode(2);
         tap(0);require(a.dark && a.location.equals(Mailbox.IN),"dark");
         a.applyMode(1);
