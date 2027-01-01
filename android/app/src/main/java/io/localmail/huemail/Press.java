@@ -1,6 +1,7 @@
 package io.localmail.huemail;
 
 import android.animation.ValueAnimator;
+import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.view.*;
 
@@ -11,6 +12,7 @@ final class Press implements View.OnTouchListener {
   private final float density;
   private final int slop;
   private long started;
+  private Drawable light;
   private final Spring spring = new Spring(620, .62f, .002f, this::set);
   private float sx, sy;
   private boolean holding;
@@ -25,25 +27,22 @@ final class Press implements View.OnTouchListener {
 
   void set(float value) {
     boolean wide = view.getWidth() > view.getHeight() * 2;
-    float hor = row ? .012f : wide ? .027f : .075f;
-    float vert = row ? .033f : wide ? .080f : .105f;
+    float hor = row ? .012f : wide ? .022f : .061f;
+    float vert = row ? .033f : wide ? .069f : .092f;
     view.setScaleX(1 - value * hor);
     view.setScaleY(1 - value * vert);
     view.setTranslationY(density * value * (row ? .85f : 1.45f));
     view.setTranslationZ(-Math.min(view.getElevation(), density * 3f) * value);
-    if (view.getBackground() != null)
-      view.getBackground().setLevel(Math.max(0, Math.round(10000 * value)));
+    if (light != null) light.setLevel(Math.max(0, Math.min(10000, Math.round(10000 * value))));
   }
 
   void animate(float end, boolean cancel) {
     if (!ValueAnimator.areAnimatorsEnabled()) {
       spring.snap(0);
+      if (light != null && end > 0) light.setLevel(7500);
       return;
     }
-    if (end > 0) spring.tune(900, .9f);
-    else if (cancel) spring.tune(620, 1f);
-    else spring.tune(430, .56f);
-    spring.to(end, true);
+    spring.press(end > 0, cancel, true);
   }
 
   void reset() {
@@ -63,7 +62,9 @@ final class Press implements View.OnTouchListener {
       sy = event.getY();
       v.setPivotX(v.getWidth() * .5f + (sx - v.getWidth() * .5f) * (row ? .24f : .42f));
       v.setPivotY(v.getHeight() * .55f);
-      if (v.getBackground() != null) v.getBackground().setHotspot(sx, sy);
+      if (!row && v.getContext() instanceof Screen)
+        light = ((Screen) v.getContext()).root.pressLayer(v);
+      if (light != null) light.setHotspot(sx, sy);
       animate(1, false);
     } else if (holding
         && (action == MotionEvent.ACTION_CANCEL
@@ -72,8 +73,8 @@ final class Press implements View.OnTouchListener {
                     || Math.abs(sy - event.getY()) > slop * 1.8f))) {
       holding = false;
       animate(0, true);
-    } else if (holding && action==MotionEvent.ACTION_MOVE && v.getBackground()!=null) {
-      v.getBackground().setHotspot(event.getX(),event.getY());
+    } else if (holding && action == MotionEvent.ACTION_MOVE && light != null) {
+      light.setHotspot(event.getX(), event.getY());
     } else if (holding && action == MotionEvent.ACTION_UP) {
       holding = false;
       if (!row && v.getContext() instanceof Screen) ((Screen) v.getContext()).tactile.tick(v, false);

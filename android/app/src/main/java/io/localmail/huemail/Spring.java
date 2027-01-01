@@ -39,6 +39,13 @@ final class Spring implements Choreographer.FrameCallback {
     damping = 2 * ratio * (float) Math.sqrt(k);
   }
 
+  void press(boolean down, boolean cancel, boolean animate) {
+    if (down) tune(1180, .84f);
+    else if (cancel) tune(760, 1f);
+    else tune(510, .51f);
+    to(down ? 1 : 0, animate);
+  }
+
   boolean running() {
     return running;
   }

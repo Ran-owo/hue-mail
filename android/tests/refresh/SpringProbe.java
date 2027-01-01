@@ -21,8 +21,7 @@ public final class SpringProbe {
   }
   static long frame(int n,int hz) { return START+Math.round(n*1e9/hz); }
   static void event(Spring s,boolean down,boolean cancel) {
-    if(down) s.tune(900,.9f); else if(cancel) s.tune(620,1f); else s.tune(430,.56f);
-    s.to(down?1:0,true);
+    s.press(down,cancel,true);
   }
   static float run(int hz,String gesture,int hold,boolean cancel,boolean repeat) throws Exception {
     now=START;
@@ -49,6 +48,8 @@ public final class SpringProbe {
     }
     check(!s.running() && s.value==0 && s.velocity==0,"not settled");
     check(!cancel || min>=-0.0001f,"cancel overshoot");
+    check(pos>.55f && pos<1.02f,"press depth");
+    check(cancel || (min<-.06f && min>-.20f),"rebound");
     if(hold>=250) at250=Float.NaN;
     System.out.printf(Locale.ROOT,"%s,%d,%s,%d,%.4f,%.5f,%.5f,%.5f,%.1f,PASS%n",
       fixed?"patched":"original",hz,gesture,hold,1000.0/hz,pos,min,at250,(now-up)/1e6);

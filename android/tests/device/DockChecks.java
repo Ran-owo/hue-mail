@@ -25,6 +25,24 @@ public final class DockChecks extends Instrumentation {
     float x=(index+.5f)/a.dock.getChildCount();
     touch(0,x,.5f);touch(1,x,.5f);
   }
+  void checkPress(View button, boolean bare) {
+    android.graphics.drawable.Drawable bg=button.getBackground();
+    android.graphics.drawable.Drawable light=a.root.pressLayer(button);
+    require(light!=null && (bare ? light==button.getForeground() : light==bg),"press surface");
+    Press press=new Press(button,false);
+    MotionEvent down=MotionEvent.obtain(0,0,MotionEvent.ACTION_DOWN,12,12,0);
+    try {
+      press.onTouch(button,down);
+      press.set(1);
+      require(light.getLevel()==10000 && button.getScaleY()<1,"compress");
+      press.set(-.12f);
+      require(light.getLevel()==0 && button.getScaleY()>1,"release");
+    } finally {
+      press.reset();
+      down.recycle();
+    }
+    require(button.getBackground()==bg && button.getScaleY()==1 && light.getLevel()==0,"rest");
+  }
   public void onCreate(Bundle b) {super.onCreate(b);start();}
   public void onStart(){
     Bundle outcome=new Bundle();
@@ -33,6 +51,15 @@ public final class DockChecks extends Instrumentation {
       Context context=getTargetContext();
       require(!context.getSharedPreferences("account",0).contains("data"),"blank emulator only");
       a=(MailActivity)startActivitySync(new Intent(context,MailActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+      ui(()->{
+        require(MailIntro.ease(-1,0,10)==0 && MailIntro.ease(5,0,10)==.5f && MailIntro.ease(12,0,10)==1,"intro timing");
+        for(int i=a.root.getChildCount()-1;i>=0;i--){
+          View v=a.root.getChildAt(i);
+          if(v instanceof MailIntro){
+            require(v.performClick() && v.getParent()==null,"skip intro");
+          }
+        }
+      });
       for(int i=0;i<120;i++){
         final boolean[] ready={false};ui(()->ready[0]=!a.starting && a.email!=null);
         if(ready[0])break;
@@ -43,6 +70,8 @@ public final class DockChecks extends Instrumentation {
       ui(()->{
         require(a.dock.getWidth()>0 && a.dock.getChildCount()==4 && a.demo,"layout");
         require(a.dock.getChildAt(0).isSelected(),"initial");
+        checkPress(a.floating,false);
+        checkPress(a.refreshButton,true);
         tap(1);require(a.location.equals(Mailbox.STAR) && a.dock.getChildAt(1).isSelected(),"star");
         tap(2);require(a.location.equals(Mailbox.ARCH) && a.dock.getChildAt(2).isSelected(),"archive");
         tap(3);

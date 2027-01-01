@@ -193,8 +193,7 @@ final class LiquidDock extends LinearLayout {
   }
 
   private void releasePressure(boolean cancel){
-    pressure.tune(cancel?620:430,cancel?1f:.56f);
-    pressure.to(0,motion());
+    pressure.press(false,cancel,motion());
   }
 
   private void cancelGesture(){
@@ -222,8 +221,7 @@ final class LiquidDock extends LinearLayout {
       touchY=e.getY();
       preview=index(touchX);
       moveTo(preview,motion());
-      pressure.tune(900,.9f);
-      pressure.to(1,motion());
+      pressure.press(true,false,motion());
       palette();
       return true;
     }

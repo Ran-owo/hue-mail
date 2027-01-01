@@ -14,7 +14,7 @@ public final class PhaseProbe {
           long start=1_000_000_000L, up=start+ms*1_000_000L;
           now=start;
           Spring s=new Spring(900,.9f,.002f,v->{ if(!Float.isFinite(v))throw new AssertionError(); },()->now);
-          s.to(1,true);
+          s.press(true,false,true);
           int n=0;
           for(;;) {
             long frame=start+Math.round((n+phase/100.0)*1e9/hz);
@@ -22,7 +22,7 @@ public final class PhaseProbe {
             now=frame;s.doFrame(now);n++;
           }
           now=up;
-          s.tune(430,.56f);s.to(0,true);
+          s.press(false,false,true);
           max=Math.max(s.value,max);min=Math.min(s.value,min);
           while(s.running() && n<hz*2) {
             now=start+Math.round((n+phase/100.0)*1e9/hz);

@@ -231,6 +231,19 @@ final class Glass extends FrameLayout {
     return super.dispatchTouchEvent(e);
   }
 
+  // Bare icons and coloured swipe actions keep their original background.
+  private static final int TOUCH = 6;
+  Drawable pressLayer(View v) {
+    if (v.getBackground() instanceof Lens) return v.getBackground();
+    if (v.getForeground() == null) v.setForeground(new Lens(v, 17 * dp, TOUCH));
+    return v.getForeground() instanceof Lens ? v.getForeground() : null;
+  }
+
+  private final Matrix lightMatrix = new Matrix();
+  private final Shader pool = new RadialGradient(0, 0, 1, 0xff85ddff, 0x003877ff, Shader.TileMode.CLAMP);
+  private final Shader glint = new RadialGradient(0, 0, 1, 0xffffffff, 0x00dcffff, Shader.TileMode.CLAMP);
+  private final Shader bevel = g(0, 0, 0, 1, 0x89214a92, 0x0028498e, 0x0028498e, 0x94bcf6ff);
+
   private final class Lens extends Drawable {
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     final RectF rect = new RectF(), sample = new RectF();
@@ -248,6 +261,7 @@ final class Glass extends FrameLayout {
 
     @Override
     protected boolean onLevelChange(int level) {
+      invalidateSelf();
       return true;
     }
 
@@ -260,11 +274,42 @@ final class Glass extends FrameLayout {
       kind = type;
     }
 
+    private void wash(Canvas c, Shader shader, float cx, float cy, float rx, float ry, float alpha) {
+      lightMatrix.setScale(rx, ry);
+      lightMatrix.postTranslate(cx, cy);
+      shader.setLocalMatrix(lightMatrix);
+      p.setShader(shader);
+      p.setAlpha(Math.round(alpha));
+      c.drawRoundRect(rect, r, r, p);
+    }
+
+    private void pressed(Canvas c, float w, float h) {
+      float depth = getLevel() / 10000f;
+      if (depth <= 0) return;
+      float cx = hotX < 0 ? w / 2 : Math.min(w, hotX);
+      float cy = hotY < 0 ? h / 2 : Math.min(h, hotY);
+      float span = Math.min(w * .82f, h * 2.1f) * (.65f + .35f * depth);
+      float intensity = depth * (kind == TOUCH ? .50f : kind == BLUE || night ? .74f : 1);
+      p.setStyle(Paint.Style.FILL);
+      wash(c, bevel, 0, 0, w, h, 86 * intensity);
+      wash(c, pool, cx, cy, span, h * .95f, 116 * intensity);
+      // Reflected light slides along the rim, above the fingertip.
+      wash(c, glint, cx, cy * .18f, span * .8f, h * .36f, 172 * intensity);
+      p.setStyle(Paint.Style.STROKE);
+      p.setStrokeWidth(dp * 1.2f);
+      wash(c, glint, cx, cy * .3f, span, h, 246 * intensity);
+      p.setAlpha(255);
+    }
+
     @Override
     public void draw(Canvas c) {
       float w = getBounds().width(), h = getBounds().height();
       if (w < 1 || h < 1) return;
       rect.set(.6f * dp, .6f * dp, w - .6f * dp, h - .6f * dp);
+      if (kind == TOUCH) {
+        pressed(c, w, h);
+        return;
+      }
       path.reset();
       path.addRoundRect(rect, r, r, Path.Direction.CW);
       int mark = c.save();
@@ -340,18 +385,7 @@ final class Glass extends FrameLayout {
                 night ? 0x245995dd : 0x99ffffff));
         c.drawRoundRect(rect, r, r, p);
       }
-      if (getLevel() > 0) {
-        p.setStyle(Paint.Style.FILL);
-        int strength = getLevel();
-        c.drawColor(Color.argb(strength * 30 / 10000, 9, 38, 98));
-        spot(
-            c,
-            p,
-            hotX < 0 ? w / 2 : hotX,
-            hotY < 0 ? h / 2 : hotY,
-            Math.max(26 * dp, Math.min(w * .60f, h * 2.7f)),
-            Color.argb(strength * (night ? 65 : 96) / 10000, 193, 239, 255));
-      }
+      pressed(c, w, h);
       c.restoreToCount(mark);
       p.setStyle(Paint.Style.STROKE);
       p.setStrokeWidth(dp * 1.18f);

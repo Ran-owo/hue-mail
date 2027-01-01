@@ -49,7 +49,10 @@ public final class MailActivity extends Screen {
     super.onCreate(state);
     vault = new Vault(this);
     if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
-    startup(getIntent().getStringExtra("mailbox"));
+    String requested = getIntent().getStringExtra("mailbox");
+    startup(requested);
+    if (state == null && requested == null && android.animation.ValueAnimator.areAnimatorsEnabled())
+      root.addView(new MailIntro(this), new FrameLayout.LayoutParams(FULL, FULL));
   }
 
   @Override
@@ -82,18 +85,9 @@ public final class MailActivity extends Screen {
     splash.setGravity(Gravity.CENTER);
     ImageView logo = add(splash, new ImageView(this), 110, 110);
     logo.setImageResource(R.drawable.hue_mark);
-    block(splash, center("hmail", 32, NAVY, true), 5);
+    block(splash, center("Hue Mail", 32, NAVY, true), 5);
     TextView subtitle = block(splash, center("", 13, SOFT, false), 15);
     show(splash);
-    logo.setScaleX(.87f);
-    logo.setScaleY(.87f);
-    logo.animate()
-        .scaleX(1)
-        .scaleY(1)
-        .setDuration(415)
-        .setInterpolator(new android.view.animation.OvershootInterpolator(.8f))
-        .start();
-    long start = SystemClock.uptimeMillis();
     task(
         () -> {
           List<String[]> all = vault.accounts();
@@ -108,7 +102,7 @@ public final class MailActivity extends Screen {
           return new AbstractMap.SimpleEntry<>(all, cached);
         },
         loaded -> {
-          splash.postDelayed(
+          splash.post(
               () -> {
                 if (isDestroyed() || isFinishing() || !starting) return;
                 List<String[]> saved = loaded.getKey();
@@ -134,11 +128,7 @@ public final class MailActivity extends Screen {
                 }
                 subtitle.setText("正在同步收件箱…");
                 coldConnect(subtitle);
-              },
-              Math.max(
-                  0,
-                  (android.animation.ValueAnimator.areAnimatorsEnabled() ? 410 : 0)
-                      - (SystemClock.uptimeMillis() - start)));
+              });
         },
         e -> login(""));
   }
@@ -927,7 +917,7 @@ public final class MailActivity extends Screen {
       getSharedPreferences("appearance",MODE_PRIVATE).edit().putBoolean("touchFeedback",on).apply();
       if(on)tactile.tick(v,false);
     });
-    feedbackRow.setOnClickListener(v->feedbackToggle.toggle());
+    tap(feedbackRow, feedbackToggle::toggle);
     menuRow(p, "mail", "使用说明", "", this::guide);
     block(
         p,
