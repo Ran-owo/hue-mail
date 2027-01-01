@@ -24,6 +24,8 @@ const xml =
 test('前端目录可独立使用，6 组 15 本，ISSN 和入口完整，返回副本', async () => {
   const a = await listJournals()
   assert.equal(a.length, 6)
+  const catalog = readFileSync(new URL('../android/app/src/main/res/raw/journal_catalog.json',import.meta.url),'utf8')
+  assert.deepEqual(JSON.parse(catalog),a)
   const entries = a.flatMap((p) => p.journals)
   assert.equal(new Set(entries.map((e) => e.issn)).size, 15)
   const mobile = readFileSync(new URL('../android/app/src/main/res/raw/journals.tsv',import.meta.url),'utf8')

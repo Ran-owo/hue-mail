@@ -43,6 +43,67 @@ public final class DockChecks extends Instrumentation {
     }
     require(button.getBackground()==bg && button.getScaleY()==1 && light.getLevel()==0,"rest");
   }
+  View find(View v, String label) {
+    if (v instanceof android.widget.EditText && label.contentEquals(((android.widget.EditText)v).getHint())) return v;
+    if (v instanceof android.widget.TextView && label.contentEquals(((android.widget.TextView)v).getText())) return v;
+    if (v instanceof ViewGroup) {
+      ViewGroup children=(ViewGroup)v;
+      for (int i=0;i<children.getChildCount();i++) {
+        View found=find(children.getChildAt(i),label);
+        if (found!=null) return found;
+      }
+    }
+    return null;
+  }
+  void press(View root, String label) {
+    View v=find(root,label);
+    require(v!=null,label);
+    while (!v.isClickable() && v.getParent() instanceof View) v=(View)v.getParent();
+    require(v.performClick(),"click "+label);
+  }
+  void researchChecks() {
+    ui(()->tap(3));
+    boolean[] ok={false};
+    for(int i=0;i<100 && !ok[0];i++) {
+      SystemClock.sleep(140);
+      ui(()->ok[0]=find(a.research,"期刊图谱")!=null);
+    }
+    ui(()->{
+      require(ok[0],"research layout");
+      press(a.research,"期刊图谱");
+      press(a.shade,"IEEE Transactions on Industrial Informatics");
+      require(find(a.shade,"投稿清单")!=null,"journal");
+      press(a.shade,"查本刊论文");
+      require(find(a.shade,"取消期刊限定")!=null,"ISSN filter");
+      a.dismiss();
+      press(a.research,"期刊图谱");
+      press(a.shade,"IEEE Transactions on Industrial Informatics");
+      press(a.shade,"设为目标刊");
+      require(find(a.shade,"创建并保存")!=null,"first project");
+      ((android.widget.EditText)find(a.shade,"课题名，最多 60 字")).setText("PV");
+      press(a.shade,"创建并保存");
+    });
+    ok[0]=false;
+    for(int i=0;i<100 && !ok[0];i++) {
+      SystemClock.sleep(140);
+      ui(()->ok[0]=!a.busy && a.shade==null && find(a.research,"PV  ›")!=null);
+    }
+    ui(()->{
+      require(ok[0],"new project created");
+      press(a.research,"目标期刊");
+      require(find(a.shade,"IEEE Transactions on Industrial Informatics")!=null,"target saved");
+      a.dismiss();
+      press(a.research,"检索论文、关键词或 DOI");
+      press(a.shade,"双源");
+      require(find(a.shade,"OpenAlex")!=null,"provider filter");
+      a.dismiss();
+      a.applyMode(2);
+      require(find(a.research,"期刊图谱")!=null && a.dark,"research dark");
+      a.applyMode(1);
+      a.back();
+      require(!a.inResearch() && a.location.equals(Mailbox.IN),"return from research");
+    });
+  }
   public void onCreate(Bundle b) {super.onCreate(b);start();}
   public void onStart(){
     Bundle outcome=new Bundle();
@@ -67,6 +128,8 @@ public final class DockChecks extends Instrumentation {
       }
       ui(()->{require(!a.starting && a.email!=null,"login");a.startDemo();});
       SystemClock.sleep(900);
+      researchChecks();
+      outcome.putString("research","PASS");
       ui(()->{
         require(a.dock.getWidth()>0 && a.dock.getChildCount()==4 && a.demo,"layout");
         require(a.dock.getChildAt(0).isSelected(),"initial");

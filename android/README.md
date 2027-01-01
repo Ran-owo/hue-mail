@@ -1,18 +1,33 @@
-# hmail 2.2 · Android 校园邮箱
+# hmail 2.3.1 · Android 校园邮箱
 
-[下载 APK](https://github.com/Ran-owo/hue-mail/raw/refs/heads/main/android/downloads/hmail-2.2.apk) · [下载源码 ZIP](https://github.com/Ran-owo/hue-mail/raw/refs/heads/main/android/downloads/hmail-Source-2.2.zip) · [2.1 历史版本](https://github.com/Ran-owo/hue-mail/releases/tag/v2.1)
+[下载 hmail-2.3.1.apk](https://github.com/Ran-owo/hue-mail/raw/refs/heads/main/android/downloads/hmail-2.3.1.apk) · [本地构建](#本地构建) · [历史版本 2.2](https://github.com/Ran-owo/hue-mail/releases/tag/v2.2)
 
 > 个人开发的校园邮箱客户端，尚未使用真实校园邮箱账号完成联调。可以先在登录页点「预览收件箱」，无需提供登录信息。
 
-面向 Android 8.0 及以上设备的个人客户端。采用 Android 原生界面和 IMAP、SMTP 直连。无网页套壳、转发服务器、广告或统计组件。学校与腾讯均未参与发布。本版基于 2.1，内部版本号为 8。可覆盖安装同签名的 2.1、2.1 回退版和内部版本号为 6 的 3.0。
+面向 Android 8.0 及以上设备的个人客户端。采用 Android 原生界面和 IMAP、SMTP 直连。无网页套壳、转发服务器、广告或统计组件。学校与腾讯均未参与发布。本版沿用 Android 2.2 底座，内部版本号为 11。可覆盖安装同签名的 2.2、2.2.1 和 2.3。
 
 [返回 Hue Mail 主页](../README.md) · [原创代码采用 MIT 许可证](../LICENSE)
 
-## 科研工作区（本地开发版）
+## 从 2.2 或 2.3 更新
 
-已发布的 2.2 安装包不含此页。编译当前源码后，点底栏右侧「科研」即可按课题查看待办、论文收藏、目标期刊和关联邮件。可新建课题，新增、勾选、撤销完成或删除待办。截止日期默认使用北京时间，支持 AoE 和 IANA 时区。邮件详情的「更多」可将邮件转成待办，或凭有效 Message-ID 关联已有课题。可通过 DOI 收藏论文、在内置的 15 本期刊中选择目标刊，或从课题中移除记录。手机端仅保存题录，不下载全文。开启科研同步后可在「科研 → 速传到电脑」主动选择文件（最多 10 MiB）或 HTTPS 链接，桌面端下次同步时写入对应课题。收藏发件人也随账号同步。
+下载上方 APK 后，在 Android 安装界面选择「更新」。如果系统提示签名不一致，请保留旧应用，先核对安装来源，卸载会清除本机数据。
+
+- 合入主分支 `736c735` 的启动动画、按钮高光和底栏回弹。点按可跳过启动动画。
+- 保留 2.3 的 OpenAlex 与 arXiv 双源检索、期刊图谱、课题收藏和返修待办。无 DOI 的预印本也可同步到桌面。
+- 安装包 SHA-256 为 `2247162a77d213e330728e9347d65b7d9a824ba0e4e7817d292d0f0446e403d9`。
+
+## 科研工作区
+
+2.3.1 版从底栏右侧「科研」进入。切换课题后，待办、论文收藏、目标期刊和关联邮件会按课题筛选。可新建课题，新增、勾选、撤销完成或删除待办。截止日期默认使用北京时间，支持 AoE 和 IANA 时区。邮件详情的「更多」可将邮件转成待办，或凭有效 Message-ID 关联已有课题。可通过 DOI 收藏论文、在内置的 15 本期刊中选择目标刊，或从课题中移除记录。手机端仅保存题录，不下载全文。开启科研同步后可在「科研 → 速传到电脑」主动选择文件（最多 10 MiB）或 HTTPS 链接，桌面端下次同步时写入对应课题。收藏发件人也随账号同步。
 
 预览模式仅在内存中演示。正式使用需记住学校主域账号。默认只保存于本机，退出账号将删除本机数据。跨端同步需在两端分别开启，服务器上的科研记录没有端到端加密。详见[同步说明](../LOCAL-BACKEND.md)。
+
+### 查论文与选刊
+
+- 在「科研」顶部搜索框输入关键词或 DOI，点放大镜开始检索。点来源、年份或排序按钮可依次切换选项。提交时只向所选的 OpenAlex、arXiv 发送查询参数，包括关键词、期刊和筛选条件。预览模式下真实检索同样需要联网。单个来源限流时仍会展示另一个来源返回的结果。
+- 点论文可看摘要、复制 BibTeX、收藏到课题，或生成向作者索要代码和数据的草稿。收件人需要自行填写，发送前仍需确认。没有 DOI 的论文以数据源标识去重。打开全文、投稿指南或 Google 学术时会调用系统浏览器。
+- 「期刊图谱」可离线展开 6 组共 15 本期刊，按研究方向选刊，查看投稿清单，或按 ISSN 在 OpenAlex 查找本刊论文。首次收藏或设置目标刊时可直接新建课题。清单用于准备材料，具体要求以期刊官网为准。
+- 目录取自桌面端 `src/main/journal-catalog.ts`。`test/atlas.test.ts` 会核对两端目录，`npm run test:interop` 会执行解析、限流与双端同步回归测试。
 
 ### 外出时处理返修
 
@@ -66,7 +81,7 @@
 bash build.sh
 ```
 
-输出位于 out 目录。未指定签名文件时，脚本仅生成一次性测试签名。若要持续覆盖安装自己的构建版本，请使用交互式 keytool 创建 PKCS12 密钥库，别名为 mail，并在环境变量 SIGN_STORE 中传入其绝对路径，在 KEY_PASS 中传入密码。自行签名的安装包无法直接覆盖此处提供的个人签名版。
+安装包生成在 `out/hmail-2.3.1.apk`。未指定签名文件时，脚本仅生成一次性测试签名。若要持续覆盖安装自己的构建版本，请使用交互式 keytool 创建 PKCS12 密钥库，别名为 mail，并在环境变量 SIGN_STORE 中传入其绝对路径，在 KEY_PASS 中传入密码。自行签名的安装包无法直接覆盖此处提供的个人签名版。
 
 ## 测试
 
@@ -90,11 +105,11 @@ java -cp "$cp:build/research-test" io.localmail.huemail.ResearchTaskTest
 
 动效测试使用受控的帧时间，覆盖 60、120、144 Hz 的点击、拖动、反向切换、取消、归位与刷新率变化。这些数据只用于验证动画计算。真机流畅度和震感需要分别在手机上验证。
 
-在独立空白模拟器验证底栏时，主程序与测试包须通过同一个 SIGN_STORE 和 KEY_PASS 构建。测试只使用本地示例邮箱。
+在独立空白模拟器验证底栏时，主程序与测试包须通过同一个 SIGN_STORE 和 KEY_PASS 构建。测试只使用本地示例邮箱，检查底栏手势、日夜模式、期刊图谱、刊内检索、新建课题和目标刊收藏。
 
 ```bash
 bash tests/device/dock.sh
-adb install -r out/hmail-2.2.apk
+adb install -r out/hmail-2.3.1.apk
 adb install -r -t out/hmail-dock-checks.apk
 adb shell am instrument -w io.localmail.huemail.dockchecks/io.localmail.huemail.DockChecks
 ```
@@ -111,7 +126,7 @@ adb shell am instrument -w io.localmail.huemail.dockchecks/io.localmail.huemail.
 
 透明底的蓝色 H 标志位于 app/src/main/res/drawable-nodpi/hue_mark.png。登录页与自适应桌面图标使用同一资源。带有信封折线的单色版本位于 app/src/main/res/drawable/brand_mono.xml，供支持主题图标的 Android 13 及更新桌面使用。
 
-## 2.2 下载校验
+## 历史版本 2.2 下载校验
 
 安装包的 SHA-256 摘要为 `6bc497da7dbf93f5e7ed89bf18a9c9320feb4c2c8ace6252d0d922ca7597cead`。
 

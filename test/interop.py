@@ -121,8 +121,11 @@ def main(tmp):
         raise ValueError("Expected org.json 20250517")
     cp = os.pathsep.join(map(str, [*sorted((ANDROID / "libs").glob("*.jar")), jar, tmp]))
     run("java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-encoding", "UTF-8", "-cp", cp, "-d", tmp,
-        *[J / (name + ".java") for name in "Mailbox MailRules MailSnapshot Deadline SyncTransport HueSync ImapSyncTransport".split()],
-        ANDROID / "tests/HueSyncInterop.java")
+        *[J / (name + ".java") for name in "Mailbox MailRules MailSnapshot Deadline SyncTransport HueSync ImapSyncTransport PaperFinder ResearchTask".split()],
+        ANDROID / "tests/HueSyncInterop.java", ANDROID / "tests/LiteratureTest.java",
+        ANDROID / "tests/ResearchTaskTest.java")
+    run("java", "-cp", cp, PACKAGE + ".LiteratureTest")
+    run("java", "-cp", cp, PACKAGE + ".ResearchTaskTest")
     run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", 1, "-subj", "/CN=localhost",
         "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1", "-keyout", "key.pem", "-out", "test.crt", stderr=subprocess.DEVNULL)
     run("keytool", "-importcert", "-noprompt", "-alias", "local", "-file", "test.crt", "-keystore", "test.p12", "-storepass", "testonly")
@@ -146,12 +149,12 @@ def main(tmp):
             desktop("seed")
             assert len(srv.log) == 4
             android("edit")
-            assert len(srv.log) == 12
+            assert len(srv.log) == 13
             desktop("receive")
             android("verify")
-            assert len(srv.log) == 15 and not srv.unexpected
+            assert len(srv.log) == 16 and not srv.unexpected
             # Seed duplicates so the desktop sees exactly 61 ops plus two captures.
-            srv.log.extend([srv.log[0]] * 48)
+            srv.log.extend([srv.log[0]] * 47)
             desktop("compact")
             assert len(srv.log) == 64 and len(srv.expunged) == 61
             assert not srv.unexpected and b"X-Hue-Sync-Type: snapshot" in srv.log[-1]
@@ -159,7 +162,7 @@ def main(tmp):
             srv.log = [srv.log[-1]]
             android("restore", "new-phone.json")
             assert len(srv.log) == 1 and not srv.unexpected
-            print("HueSync v1 TLS round trip passed. 16 APPENDs, 6 sessions, 10 MiB capture, 61 ops compacted, snapshot restored.")
+            print("HueSync v1 TLS round trip passed. 17 APPENDs, 6 sessions, 10 MiB capture, 61 ops compacted, snapshot restored.")
         except Exception:
             print("\n".join(srv.commands[-35:]))
             raise

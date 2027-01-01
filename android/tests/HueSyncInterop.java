@@ -101,6 +101,9 @@ final class HueSyncInterop {
         sync.todo("储能", "整理数据", "", "2027-05-01 AoE", null, "<Follow@EXAMPLE.ORG>");
         sync.link("储能", "<Follow@EXAMPLE.ORG>", false);
         sync.bookmark("储能","手机收藏","https://doi.org/10.1234/PV");
+        sync.bookmarkResult("储能", new JSONObject()
+            .put("title","无 DOI 预印本").put("doi","").put("id","arxiv:2501.01234v2")
+            .put("landingUrl","https://arxiv.org/abs/2501.01234v2"));
         sync.target("储能","els-jes","Journal of Energy Storage","2352-152X");
         sync.favorite("Lab@EXAMPLE.ORG",true);
         sync.capture("储能",null,null,"https://example.org/paper");
@@ -109,14 +112,15 @@ final class HueSyncInterop {
         file[0] = 42;
         file[file.length-1] = 99;
         sync.capture("储能","实测.csv",file,null);
-        check(sync.pending()==8);
+        check(sync.pending()==9);
         sync.exchange(transport);
         check(sync.pending()==0);
       } else {
         check(t.getBoolean("done"));
         check(sync.list("link").size() == 1);
         check(sync.list("capture").isEmpty() && sync.list("favorite_sender").isEmpty());
-        check(sync.list("bookmark").size()==1);
+        check(sync.list("bookmark").size()==2);
+        check(sync.list("bookmark").stream().anyMatch(b -> "arxiv:2501.01234v2".equals(b.optString("paperId"))));
       }
     }
   }

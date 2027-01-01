@@ -1,0 +1,430 @@
+[
+  {
+    "id": "ieee",
+    "name": "IEEE",
+    "cnName": "电气电子工程师学会",
+    "tagline": "工程、计算机与电力能源核心出版集群",
+    "accentColor": "#2563eb",
+    "flagshipName": "Proceedings of the IEEE",
+    "flagshipSummary": "覆盖电子信息、智能电网、人工智能与传感器的顶级工程期刊矩阵",
+    "journals": [
+      {
+        "id": "ieee-tii",
+        "publisherId": "ieee",
+        "name": "IEEE Transactions on Industrial Informatics",
+        "cnName": "IEEE 工业信息汇刊",
+        "abbr": "IEEE TII",
+        "issn": "1551-3203",
+        "discipline": "cs_ai",
+        "tierHint": "工程与信息领域高水平期刊（以当年官方分区为准）",
+        "oaType": "hybrid",
+        "submissionUrl": "https://mc.manuscriptcentral.com/tii",
+        "scholarQuery": "IEEE Transactions on Industrial Informatics",
+        "scopeTags": [
+          "工业智能",
+          "预测建模",
+          "信息物理系统"
+        ],
+        "checklistTemplate": [
+          "IEEE 双栏模板（LaTeX / Word）与合规页数",
+          "Cover Letter（说明核心创新与工程验证）",
+          "高分辨率矢量图（≥300 dpi，字体清晰）",
+          "作者 ORCID 与基金资助编号核对",
+          "实验复现说明 / 代码与数据可用性声明"
+        ]
+      },
+      {
+        "id": "ieee-tsg",
+        "publisherId": "ieee",
+        "name": "IEEE Transactions on Smart Grid",
+        "cnName": "IEEE 智能电网汇刊",
+        "abbr": "IEEE TSG",
+        "issn": "1949-3053",
+        "discipline": "energy_ee",
+        "tierHint": "电力与储能调度方向旗舰汇刊（以当年官方分区为准）",
+        "oaType": "hybrid",
+        "submissionUrl": "https://ieee.atyponrex.com/journal/tsg-pes",
+        "scholarQuery": "IEEE Transactions on Smart Grid",
+        "scopeTags": [
+          "光储联合",
+          "不确定性预测",
+          "微网调度"
+        ],
+        "checklistTemplate": [
+          "标准 IEEE Transactions 模板与符号表",
+          "真实电网/光伏储能实测数据或公开基准对比",
+          "统计显著性检验与消融实验表格",
+          "Cover Letter 与推荐审稿人清单"
+        ]
+      },
+      {
+        "id": "ieee-sensors",
+        "publisherId": "ieee",
+        "name": "IEEE Sensors Journal",
+        "cnName": "IEEE 传感器期刊",
+        "abbr": "IEEE SJ",
+        "issn": "1530-437X",
+        "discipline": "energy_ee",
+        "tierHint": "传感测量与信号处理高频投稿刊（以当年官方分区为准）",
+        "oaType": "hybrid",
+        "submissionUrl": "https://ieee-sensors.org/ieee-sensors-journal/for-authors/",
+        "scholarQuery": "IEEE Sensors Journal",
+        "scopeTags": [
+          "遥测传感",
+          "缺失值修复",
+          "状态估计"
+        ],
+        "checklistTemplate": [
+          "Graphical Abstract（图文摘要）",
+          "IEEE Sensors 双栏模板与作者简介/照片",
+          "传感器误差/鲁棒性边界实验分析",
+          "数据可用性与伦理/利益冲突声明"
+        ]
+      },
+      {
+        "id": "ieee-tpami",
+        "publisherId": "ieee",
+        "name": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+        "cnName": "IEEE 模式分析与机器智能汇刊",
+        "abbr": "IEEE TPAMI",
+        "issn": "0162-8828",
+        "discipline": "cs_ai",
+        "tierHint": "AI 与计算机视觉旗舰顶刊（以当年官方分区为准）",
+        "oaType": "hybrid",
+        "submissionUrl": "https://www.computer.org/csdl/journal/tp/write-for-us",
+        "scholarQuery": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+        "scopeTags": [
+          "深度学习",
+          "时序建模",
+          "具身智能"
+        ],
+        "checklistTemplate": [
+          "完整理论证明或大规模多基准 SOTA 评测",
+          "补充材料（Supplementary Material）与开源代码链接",
+          "详尽的局限性与计算复杂度分析",
+          "作者贡献声明与引用格式核查"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "elsevier",
+    "name": "Elsevier",
+    "cnName": "爱思唯尔",
+    "tagline": "全球最大科技与能源工程期刊出版平台",
+    "accentColor": "#ea580c",
+    "flagshipName": "ScienceDirect 能源与工程矩阵",
+    "flagshipSummary": "覆盖 Applied Energy、Journal of Energy Storage 等光储与人工智能核心期刊",
+    "journals": [
+      {
+        "id": "els-ae",
+        "publisherId": "elsevier",
+        "name": "Applied Energy",
+        "cnName": "应用能源",
+        "abbr": "AE",
+        "issn": "0306-2619",
+        "discipline": "energy_ee",
+        "tierHint": "能源系统顶刊（以当年官方分区为准）",
+        "oaType": "hybrid",
+        "submissionUrl": "https://www.sciencedirect.com/journal/applied-energy/publish/guide-for-authors",
+        "scholarQuery": "Applied Energy",
+        "scopeTags": [
+          "可再生能源",
+          "储能系统",
+          "能量管理"
+        ],
+        "checklistTemplate": [
+          "Highlights（3–5 条，每条 ≤85 字符）",
+          "Graphical Abstract（图文摘要）",
+          "CRediT Author Statement（作者贡献声明）",
+          "Declaration of Competing Interest（利益冲突声明）",
+          "Data Availability Statement（数据可用性声明）"
+        ]
+      },
+      {
+        "id": "els-jes",
+        "publisherId": "elsevier",
+        "name": "Journal of Energy Storage",
+        "cnName": "储能期刊",
+        "abbr": "JES",
+        "issn": "2352-152X",
+        "discipline": "energy_ee",
+        "tierHint": "电池与储能工程核心期刊（以当年官方分区为准）",
+        "oaType": "hybrid",
+        "submissionUrl": "https://www.sciencedirect.com/journal/journal-of-energy-storage/publish/guide-for-authors",
+        "scholarQuery": "Journal of Energy Storage",
+        "scopeTags": [
+          "锂电池 SOC",
+          "储能预测",
+          "退化建模"
+        ],
+        "checklistTemplate": [
+          "Highlights + Graphical Abstract",
+          "CRediT 作者贡献与利益冲突声明",
+          "电池/储能工况参数与评价指标完整表",
+          "Cover Letter（突出储能工程落地价值）"
+        ]
+      },
+      {
+        "id": "els-eswa",
+        "publisherId": "elsevier",
+        "name": "Expert Systems with Applications",
+        "cnName": "专家系统与应用",
+        "abbr": "ESWA",
+        "issn": "0957-4174",
+        "discipline": "cs_ai",
+        "tierHint": "AI 应用与智能决策主流期刊（以当年官方分区为准）",
+        "oaType": "hybrid",
+        "submissionUrl": "https://www.sciencedirect.com/journal/expert-systems-with-applications/publish/guide-for-authors",
+        "scholarQuery": "Expert Systems with Applications",
+        "scopeTags": [
+          "机器学习应用",
+          "时序预测",
+          "智能决策"
+        ],
+        "checklistTemplate": [
+          "Highlights + Graphical Abstract",
+          "公开数据集对比与统计显著性检验",
+          "CRediT 声明 + 数据与代码可用性声明",
+          "无模板错误与参考文献 DOI 补齐"
+        ]
+      },
+      {
+        "id": "els-ce",
+        "publisherId": "elsevier",
+        "name": "Computers & Education",
+        "cnName": "计算机与教育",
+        "abbr": "C&E",
+        "issn": "0360-1315",
+        "discipline": "edu_social",
+        "tierHint": "教育技术与智能教学顶刊（以当年官方分区为准）",
+        "oaType": "hybrid",
+        "submissionUrl": "https://www.sciencedirect.com/journal/computers-and-education/publish/guide-for-authors",
+        "scholarQuery": "Computers & Education",
+        "scopeTags": [
+          "教育数字化",
+          "AI 辅助学习",
+          "实证教学"
+        ],
+        "checklistTemplate": [
+          "伦理审查 / 知情同意声明（涉及学生实验必附）",
+          "Highlights + 完整问卷/实验设计说明",
+          "APA 规范参考文献与统计效应量报告",
+          "CRediT 作者贡献与利益冲突声明"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "springer_nature",
+    "name": "Springer Nature",
+    "cnName": "施普林格·自然",
+    "tagline": "Nature 系列旗舰刊与跨学科顶级子刊矩阵",
+    "accentColor": "#dc2626",
+    "flagshipName": "Nature",
+    "flagshipSummary": "以 Nature 为核心辐射能源、机器智能与综合科学子刊的顶级出版集群",
+    "journals": [
+      {
+        "id": "sn-nat-energy",
+        "publisherId": "springer_nature",
+        "name": "Nature Energy",
+        "cnName": "自然·能源",
+        "abbr": "Nat. Energy",
+        "issn": "2058-7546",
+        "discipline": "energy_ee",
+        "tierHint": "能源领域大子刊旗舰（以当年官方分区为准）",
+        "oaType": "hybrid",
+        "submissionUrl": "https://www.nature.com/nenergy/submission-guidelines",
+        "scholarQuery": "Nature Energy",
+        "scopeTags": [
+          "能源转型",
+          "储能政策与技术",
+          "电网脱碳"
+        ],
+        "checklistTemplate": [
+          "Reporting Summary（自然系列必填核查表）",
+          "Code Availability & Data Availability 开源仓库",
+          "Source Data（每张主图对应的原始数据表格）",
+          "Cover Letter（面向跨学科编辑提炼重大突破）"
+        ]
+      },
+      {
+        "id": "sn-nmi",
+        "publisherId": "springer_nature",
+        "name": "Nature Machine Intelligence",
+        "cnName": "自然·机器智能",
+        "abbr": "NMI",
+        "issn": "2522-5839",
+        "discipline": "cs_ai",
+        "tierHint": "人工智能跨学科顶刊（以当年官方分区为准）",
+        "oaType": "hybrid",
+        "submissionUrl": "https://www.nature.com/natmachintell/submission-guidelines",
+        "scholarQuery": "Nature Machine Intelligence",
+        "scopeTags": [
+          "基础模型",
+          "科学智能 AI4S",
+          "具身智能"
+        ],
+        "checklistTemplate": [
+          "Code Ocean / GitHub 完整可复现代码与权重说明",
+          "Reporting Summary 与统计可重复性核查",
+          "Source Data 原始图表数据文件",
+          "伦理与社会影响声明"
+        ]
+      },
+      {
+        "id": "sn-nc",
+        "publisherId": "springer_nature",
+        "name": "Nature Communications",
+        "cnName": "自然·通讯",
+        "abbr": "Nat. Commun.",
+        "issn": "2041-1723",
+        "discipline": "general",
+        "tierHint": "综合自然科学高影响力 OA 期刊（以当年官方分区为准）",
+        "oaType": "gold_oa",
+        "submissionUrl": "https://www.nature.com/ncomms/submit/how-to-submit",
+        "scholarQuery": "Nature Communications",
+        "scopeTags": [
+          "跨学科研究",
+          "能源科学",
+          "计算方法"
+        ],
+        "checklistTemplate": [
+          "Reporting Summary + Editorial Policy Checklist",
+          "Data / Code Availability（含 Zenodo DOI）",
+          "Source Data Excel 文件",
+          "APC 版面费预算/资助来源确认"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "acm",
+    "name": "ACM",
+    "cnName": "美国计算机学会",
+    "tagline": "人机交互与协同计算",
+    "accentColor": "#0369a1",
+    "flagshipName": "PACM HCI",
+    "flagshipSummary": "计算机支持的协同工作与社会计算方向",
+    "journals": [
+      {
+        "id": "acm-pacmhci",
+        "publisherId": "acm",
+        "name": "Proceedings of the ACM on Human-Computer Interaction",
+        "cnName": "ACM 人机交互学报",
+        "abbr": "PACM HCI",
+        "issn": "2573-0142",
+        "discipline": "cs_ai",
+        "tierHint": "投稿入口对应 CSCW 方向，分区以当年目录为准",
+        "oaType": "gold_oa",
+        "submissionUrl": "https://dl.acm.org/journal/pacmhci/tracks/cscw",
+        "scholarQuery": "Proceedings of the ACM on Human-Computer Interaction",
+        "scopeTags": [
+          "人机交互",
+          "协同工作",
+          "社会计算"
+        ],
+        "checklistTemplate": [
+          "核对 CSCW 收稿范围与稿件模板",
+          "核对匿名要求与补充材料",
+          "说明参与者知情同意、伦理与数据保护"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "aaas",
+    "name": "Science / AAAS",
+    "cnName": "美国科学促进会",
+    "tagline": "综合科学与跨学科成果",
+    "accentColor": "#be123c",
+    "flagshipName": "Science",
+    "flagshipSummary": "面向不同学科读者的原创研究",
+    "journals": [
+      {
+        "id": "aaas-science",
+        "publisherId": "aaas",
+        "name": "Science",
+        "cnName": "科学",
+        "abbr": "Science",
+        "issn": "0036-8075",
+        "eissn": "1095-9203",
+        "discipline": "general",
+        "tierHint": "综合科学期刊，分区以当年目录为准",
+        "oaType": "subscription",
+        "submissionUrl": "https://www.science.org/content/page/science-information-authors",
+        "scholarQuery": "Science",
+        "scopeTags": [
+          "综合科学",
+          "交叉学科",
+          "基础研究"
+        ],
+        "checklistTemplate": [
+          "核对稿件类别与篇幅",
+          "说明研究为何值得跨学科读者关注",
+          "整理图表和补充材料",
+          "核对数据、代码与利益冲突声明"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cnki",
+    "name": "中文核心与高水平期刊",
+    "cnName": "中文学术核心矩阵",
+    "tagline": "面向国内硕士点建设、教育学与工程中文核心发表",
+    "accentColor": "#0d9488",
+    "flagshipName": "中文核心 / CSCD / CSSCI 代表刊",
+    "flagshipSummary": "收录计算机与教育研究方向的中文期刊",
+    "journals": [
+      {
+        "id": "cn-jos",
+        "publisherId": "cnki",
+        "name": "软件学报",
+        "cnName": "软件学报",
+        "abbr": "软件学报",
+        "issn": "1000-9825",
+        "discipline": "cs_ai",
+        "tierHint": "国内计算机软件与算法顶刊（EI/中文核心，以当年目录为准）",
+        "oaType": "diamond_oa",
+        "submissionUrl": "https://jos.org.cn/ch/first_menu.aspx?parent_id=20210909102616001",
+        "scholarQuery": "软件学报",
+        "scopeTags": [
+          "人工智能",
+          "系统软件",
+          "算法理论"
+        ],
+        "checklistTemplate": [
+          "软件学报官方排版模板与双盲审稿脱敏检查",
+          "完整中英文摘要、分类号（中图分类号）",
+          "附中文参考文献英译规范",
+          "开源代码/实验数据集说明"
+        ]
+      },
+      {
+        "id": "cn-er",
+        "publisherId": "cnki",
+        "name": "教育研究",
+        "cnName": "教育研究",
+        "abbr": "教育研究",
+        "issn": "1002-5731",
+        "discipline": "edu_social",
+        "tierHint": "国内教育学权威期刊（CSSCI，以当年目录为准）",
+        "oaType": "subscription",
+        "submissionUrl": "https://jyyj.cnaes.edu.cn/post/2",
+        "scholarQuery": "教育研究",
+        "scopeTags": [
+          "高等教育",
+          "教师教育",
+          "教育数字化"
+        ],
+        "checklistTemplate": [
+          "规范中文摘要（300 字内）与 3–5 个关键词",
+          "规范脚注与参考文献格式（GB/T 7714）",
+          "课题立项编号与作者简介",
+          "查重率自查与匿名审稿处理"
+        ]
+      }
+    ]
+  }
+]

@@ -378,6 +378,7 @@ public final class MailActivity extends Screen {
     pageSlide = null;
     openingFolder = null;
     dock = null;
+    if(research!=null)research.reset();
     research = null;
     refreshButton = null;
     headerCount = null;
@@ -846,16 +847,18 @@ public final class MailActivity extends Screen {
     floating.setVisibility(View.GONE);
     research.setVisibility(View.VISIBLE);
     dock.select(requestedTab());
-    research.reload();
+    research.arrive();
   }
 
   void leaveResearch() {
     if (!inResearch()) return;
+    research.hide();
     research.setVisibility(View.GONE);
     normal.setVisibility(View.VISIBLE);
     contentList.setVisibility(View.VISIBLE);
     floating.setVisibility(View.VISIBLE);
     dock.select(requestedTab());
+    moveList(-1);
   }
 
   void settings() {
@@ -1890,6 +1893,7 @@ public final class MailActivity extends Screen {
   @Override
   protected void onDestroy() {
     if (pageSlide != null) pageSlide.stop();
+    if(research!=null)research.reset();
     disconnect();
     worker.shutdown();
     super.onDestroy();
@@ -2096,6 +2100,7 @@ public final class MailActivity extends Screen {
   @Override
   void paletteChanged() {
     if(dock!=null)dock.palette();
+    if(inResearch())research.theme();
     if (data != null && list != null) {
       applyFilter(false);
       if (opened != null) avatar(detailFace, opened);

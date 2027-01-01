@@ -35,6 +35,6 @@ if [ -z "${SIGN_STORE:-}" ]; then
     keytool -genkeypair -keystore "$SIGN_STORE" -alias mail -keyalg RSA -keysize 3072 -validity 10000 -storetype PKCS12 -storepass:env KEY_PASS -dname "CN=Personal test build" >/dev/null
 fi
 : "${KEY_PASS:?Set KEY_PASS for your signing key}"
-"$tools/apksigner" sign --ks "$SIGN_STORE" --ks-key-alias mail --ks-pass env:KEY_PASS --v4-signing-enabled false --out "$out/hmail-2.2.apk" "$tmp/aligned.apk"
-"$tools/zipalign" -c 4 "$out/hmail-2.2.apk"
-"$tools/apksigner" verify --print-certs --verbose "$out/hmail-2.2.apk"
+"$tools/apksigner" sign --ks "$SIGN_STORE" --ks-key-alias mail --ks-pass env:KEY_PASS --v4-signing-enabled false --out "$out/hmail-2.3.1.apk" "$tmp/aligned.apk"
+"$tools/zipalign" -c 4 "$out/hmail-2.3.1.apk"
+"$tools/apksigner" verify --print-certs --verbose "$out/hmail-2.3.1.apk"

@@ -61,6 +61,9 @@ try {
       57,
     )
     assert.equal(store.bookmarks(1, '储能').find(b => b.doi === '10.1234/pv')?.title, '手机收藏')
+    const preprint = store.bookmarks(1, '储能').find(b => b.paperId === 'arxiv:2501.01234v2')
+    assert.equal(preprint?.landingUrl, 'https://arxiv.org/abs/2501.01234v2')
+    assert.equal(preprint?.title, '无 DOI 预印本')
     assert.equal(store.targets(1, '储能').find(j => j.journalId === 'els-jes')?.issn, '2352-152X')
     const list = store.todos()
     assert.equal(list.length, 2)

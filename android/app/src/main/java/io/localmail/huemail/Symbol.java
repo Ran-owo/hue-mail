@@ -42,6 +42,18 @@ final class Symbol extends View {
         line(c, 10, 3, 10, 9, 3.5f, 19, 4.5f, 21, 19.5f, 21, 20.5f, 19, 14, 9, 14, 3);
         line(c, 7, 14, 10, 13, 14, 15, 17, 14);
         break;
+      case "atlas":
+        line(c,12,8,12,12,5,12,5,16);
+        line(c,12,12,19,12,19,16);
+        c.drawCircle(12,5,2.8f,p); c.drawCircle(5,19,2.8f,p);c.drawCircle(19,19,2.8f,p);
+        break;
+      case "bookmark":
+        line(c,5,21,5,3,19,3,19,21,12,16,5,21);
+        break;
+      case "target":
+        c.drawCircle(12,12,9.5f,p);c.drawCircle(12,12,5.3f,p);
+        p.setStyle(Paint.Style.FILL);c.drawCircle(12,12,1.7f,p);
+        break;
       case "vibration":
         c.drawRoundRect(7,4,17,20,2,2,p);
         line(c,4,8,4,16);

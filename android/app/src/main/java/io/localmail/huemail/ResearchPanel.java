@@ -10,6 +10,15 @@ import static io.localmail.huemail.Screen.*;
 final class ResearchPanel extends ScrollView {
   private final MailActivity a;
   private final LinearLayout body;
+  private final ResearchLibrary library;
+  private final Spring slide;
+  void arrive(){
+    slide.snap(1);
+    slide.to(0,a.root.motion && android.animation.ValueAnimator.areAnimatorsEnabled());
+    reload();
+  }
+  void theme(){ if(rows.containsKey("project"))render(); }
+  void hide(){slide.snap(0);library.stop();}
   private final Map<String,List<JSONObject>> rows = new HashMap<>();
   private int generation;
   private String owner = "";
@@ -26,6 +35,8 @@ final class ResearchPanel extends ScrollView {
   ResearchPanel(MailActivity app) {
     super(app);
     a = app;
+    library=new ResearchLibrary(a,this);
+    slide=new Spring(455,.82f,.001f,t->{setTranslationX(a.d(38)*t);setAlpha(1-.32f*Math.min(1,Math.abs(t)));});
     setVisibility(GONE);
     setVerticalScrollBarEnabled(false);
     body = a.column();
@@ -34,6 +45,7 @@ final class ResearchPanel extends ScrollView {
   }
 
   void reset() {
+    hide();library.reset();
     preview = new Preview();
     picker = null;
     pending = captures = 0;
@@ -131,40 +143,117 @@ final class ResearchPanel extends ScrollView {
 
   private void render() {
     body.removeAllViews();
-    LinearLayout head = a.block(body, a.row(), 0);
-    a.add(head, a.text("科研", 28, a.NAVY, true), 0, 52, 0, 1);
-    if (!a.demo) a.add(head, a.quick("refresh","科研同步设置",this::syncMenu),48,48);
-    a.block(body, a.text(syncStatus(), 14, a.SOFT, false), 0);
-    LinearLayout summary = a.block(body, a.column(), 16);
-    a.root.coat(summary, 23, Glass.LIST);
-    a.pad(summary, 14, 10, 14);
-    a.menuRow(summary, "folder", filter.isEmpty() ? "全部课题" : filter, "切换", () -> list("project","课题"));
-    List<JSONObject> tasks = items("todo");
-    int open = 0, late = 0;
-    for (JSONObject t : tasks) if (!t.optBoolean("done")) {
-      open++;
-      if (ResearchTask.late(t,System.currentTimeMillis())) late++;
+    LinearLayout head=a.block(body,a.row(),0);
+    a.add(head,a.text("科研",26,a.NAVY,true),0,50,0,1);
+    TextView status=a.add(head,a.center(a.demo?"预览模式":!enabled()?"仅本机":a.offline?"离线":pending>0?pending+" 项待同步":"同步已开启",13,a.NAVY,true),AUTO,36);
+    a.pad(status,14,0,0);a.root.coat(status,18,Glass.LIGHT);
+    a.tap(status,()->{if(a.demo)a.sheet("预览模式","预览数据仅本次有效，不会写入邮箱。","知道了",()->{});else syncMenu();});
+    a.gap(head,8);a.add(head,a.appearance(),39,39);
+    if(!a.demo && (captures>0 || enabled()&&!ResearchSync.lastProblem(a,owner).isEmpty()))
+      a.block(body,a.text(syncStatus(),13,a.SOFT,false),6);
+    LinearLayout search=a.add(body,a.row(),FULL,48,10,0);
+    a.pad(search,17,0,0);a.root.coat(search,24,Glass.CHIP);
+    a.add(search,a.glyph("search"),21,23);a.gap(search,10);
+    a.add(search,a.one("检索论文、关键词或 DOI",15,a.SOFT,false),0,AUTO,0,1);
+    a.add(search,a.glyph("next"),16,20);a.tap(search,()->library.search(null));
+    List<JSONObject> tasks=items("todo");
+    int open=0,late=0;
+    for(JSONObject t:tasks)if(!t.optBoolean("done")){
+      open++;if(ResearchTask.late(t,System.currentTimeMillis()))late++;
     }
-    a.block(summary, a.text(open+" 项待办"+(late>0 ? "  ·  "+late+" 项已逾期" : ""), 21, late>0?a.RED:a.NAVY, true), 12);
-    if (open == 0) a.block(summary, a.text("暂无待办。也可以从邮件详情转为待办。",14,a.SOFT,false), 8);
-    for (int i=0; i<Math.min(3,open); i++) {
-      JSONObject t = tasks.get(i);
-      LinearLayout line = a.block(summary, a.row(), 6);
-      a.add(line, a.quick("select","完成 "+t.optString("title"),() -> toggle(t)),44,48);
-      LinearLayout copy = a.add(line, a.column(),0,AUTO,0,1);
-      taskRow(copy, t);
+    FrameLayout cover=a.add(body,new FrameLayout(a),FULL,124,14,0);
+    cover.addView(new ResearchArt(a),new FrameLayout.LayoutParams(FULL,FULL));
+    LinearLayout words=a.column();words.setGravity(android.view.Gravity.CENTER_VERTICAL);
+    a.pad(words,18,0,0);cover.addView(words,new FrameLayout.LayoutParams(FULL,FULL));
+    a.block(words,a.text("课题空间",13,0xffd9edff,false),0);
+    boolean empty=items("project").isEmpty();
+    String title=filter.isEmpty()?(empty?"创建第一个课题":"全部课题"):filter;
+    a.add(words,a.one(title+"  ›",21,WHITE,true),a.width(252,74),AUTO,7,0);
+    a.block(words,a.text(open+" 项待办    ·    "+items("bookmark").size()+" 篇收藏",13,0xffd9edff,false),8);
+    a.tap(cover,()->{if(empty)createProject();else list("project","切换课题");});
+    LinearLayout nav=a.add(body,a.row(),FULL,82,10,0);
+    shortcut(nav,"folder","课题空间",0xff377af2,()->list("project","课题空间"));
+    shortcut(nav,"atlas","期刊图谱",0xff7651d6,library::atlas);
+    shortcut(nav,"bookmark","论文收藏",0xff087f80,()->list("bookmark","论文收藏"));
+    shortcut(nav,"target","目标期刊",0xffcc5632,()->list("target","目标期刊"));
+    LinearLayout line=a.add(body,a.row(),FULL,42,5,0);
+    a.add(line,a.one("近期待办",18,a.NAVY,true),0,FULL,0,1);
+    if(late>0){a.add(line,a.one(late+" 项逾期",13,a.RED,true),AUTO,FULL);a.gap(line,10);}
+    TextView all=a.add(line,a.one("全部 "+tasks.size()+"  ›",14,a.ACCENT,true),AUTO,FULL);
+    a.tap(all,()->list("todo","全部待办"));
+    LinearLayout summary=a.block(body,a.column(),3);a.root.coat(summary,21,Glass.LIST);
+    a.pad(summary,11,8,10);
+    if(open==0){
+      a.block(summary,a.text(tasks.isEmpty()?"还没有待办":"待办已全部完成",15,a.NAVY,true),6);
+      a.block(summary,a.text("可从邮件的「更多」中添加待办",13,a.SOFT,false),5);
     }
-    LinearLayout tools = a.block(summary,a.row(),14);
-    a.add(tools,a.action("新建待办",true,() -> a.researchTodo(null)),0,AUTO,0,1);
+    for(int i=0;i<Math.min(3,open);i++){
+      JSONObject t=tasks.get(i);
+      LinearLayout task=a.block(summary,a.row(),6);
+      a.add(task,a.quick("select","完成 "+t.optString("title"),()->toggle(t)),42,52);
+      taskRow(a.add(task,a.column(),0,AUTO,0,1),t);
+    }
+    LinearLayout tools=a.add(summary,a.row(),FULL,44,13,0);
+    TextView add=a.add(tools,a.center("＋  新建待办",15,WHITE,true),0,FULL,0,1);
+    a.root.coat(add,22,Glass.BLUE);a.tap(add,()->a.researchTodo(null));
     a.gap(tools,8);
-    a.add(tools,a.action("新建课题",false,this::createProject),0,AUTO,0,1);
-    a.block(body, a.text("课题资料",18,a.NAVY,true),20);
-    section("todo","全部待办","history");
-    section("bookmark","收藏论文","star");
-    section("target","目标期刊","research");
+    TextView create=a.add(tools,a.center("新建课题",15,a.ACCENT,true),0,FULL,0,1);
+    a.root.coat(create,22,Glass.LIGHT);a.tap(create,this::createProject);
+    a.block(body,a.text("课题资料",17,a.NAVY,true),18);
     section("link","关联邮件","mail");
-    if (!a.demo) a.menuRow(body,"plus","速传到电脑",enabled()?"文件或链接":"需开启同步",() -> transfer(null));
-    if (!a.demo) a.menuRow(body,"refresh","科研同步",ResearchSync.enabled(a,owner)?"管理":"未开启",this::syncMenu);
+    if(!a.demo)a.menuRow(body,"plus","速传到电脑",enabled()?"文件或链接":"需开启同步",()->transfer(null));
+    if(!a.demo)a.menuRow(body,"refresh","科研同步",enabled()?"管理":"未开启",this::syncMenu);
+  }
+
+  private void shortcut(LinearLayout nav,String id,String name,int color,Runnable tap){
+    LinearLayout slot=a.add(nav,a.column(),0,FULL,0,1);slot.setGravity(android.view.Gravity.CENTER);
+    Symbol icon=a.add(slot,new Symbol(a,id,a.dark?WHITE:color),43,43);
+    int base=color&0xffffff;
+    android.graphics.drawable.GradientDrawable disk=new android.graphics.drawable.GradientDrawable(
+      android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{a.dark?base|0xbc000000:0xfaffffff,a.dark?base|0x62000000:base|0x42000000});
+    disk.setCornerRadius(a.d(15));disk.setStroke(a.d(1),a.dark?0x65ffffff:0xcaffffff);icon.setBackground(disk);
+    a.add(slot,a.center(name,13,a.NAVY,true),FULL,AUTO,7,0);
+    a.tap(slot,tap);
+  }
+
+  private interface Reference {
+    String save(HueSync sync, String project) throws Exception;
+  }
+
+  private void saveReference(String title, Reference ref) {
+    if (!items("project").isEmpty()) {
+      selectProject(d -> change(d, false, s -> ref.save(s, d.project)));
+      return;
+    }
+    LinearLayout form = a.menuSheet("新建课题并收藏");
+    a.block(form, a.text(title, 15, a.NAVY, true), 8);
+    EditText field = input(form, "课题名，最多 60 字");
+    Destination context = new Destination("", null);
+    a.block(form, a.action("创建并保存", true, () -> {
+      String name = field.getText().toString().trim();
+      if (!context.current(false)) { a.toast("账号已变动，请重新操作"); return; }
+      if (name.isEmpty() || name.length() > 60) { a.toast("请输入 1 至 60 字的课题名"); return; }
+      change(s -> ref.save(s, s.createProject(name)));
+    }), 16);
+  }
+
+  void savePaper(JSONObject paper) {
+    saveReference(paper.optString("title"), (s, p) -> s.bookmarkResult(p, paper));
+  }
+
+  void target(JSONObject j) {
+    saveReference(j.optString("name"), (s, p) ->
+        s.target(p, j.getString("id"), j.getString("name"), j.getString("issn")));
+  }
+
+  private void openMail(String mid){
+    for(Mailbox.Page page:new Mailbox.Page[]{a.data,a.snapshot.inbox}){
+      if(page==null)continue;
+      for(Mailbox.Item row:page.items)if(mid.equals(HueSync.mid(row.messageId))){
+        a.leaveResearch();a.read(row);return;
+      }
+    }
+    a.sheet("原邮件尚未载入","请先在邮箱载入原信，再从这里打开。","复制 Message-ID",()->library.copy(mid));
   }
 
   private void section(String kind,String label,String icon) {
@@ -182,6 +271,9 @@ final class ResearchPanel extends ScrollView {
 
   private void list(String kind,String label) {
     LinearLayout page = a.menuSheet(label);
+    if(kind.equals("project"))a.menuRow(page,"plus","新建课题","",this::createProject);
+    if(kind.equals("target"))a.menuRow(page,"atlas","期刊图谱","",library::atlas);
+    if(kind.equals("bookmark"))a.menuRow(page,"search","检索论文","",()->library.search(null));
     if (kind.equals("project")) a.menuRow(page,"folder","全部课题","",() -> choose(""));
     if (kind.equals("bookmark")) a.menuRow(page,"plus","通过 DOI 收藏论文","",() -> selectProject(d -> addReference(false,d)));
     if (kind.equals("target")) a.menuRow(page,"plus","选择目标期刊","",() -> selectProject(d -> addReference(true,d)));
@@ -237,6 +329,11 @@ final class ResearchPanel extends ScrollView {
       if (row.isNull(field) || row.optString(field).isEmpty() || (field.equals("messageId") && kind.equals("link"))) continue;
       a.block(page,a.text(row.optString(field),15,a.SOFT,false),10).setTextIsSelectable(true);
     }
+    if(kind.equals("bookmark")&&PaperFinder.web(row.optString("landingUrl")))
+      a.menuRow(page,"eye","打开论文页","浏览器",()->library.open(row.optString("landingUrl")));
+    if(kind.equals("target"))a.menuRow(page,"search","查本刊论文","",()->library.search(row));
+    if(!row.isNull("messageId")&&HueSync.mid(row.optString("messageId"))!=null)
+      a.menuRow(page,"mail","查看原邮件","",()->openMail(row.optString("messageId")));
     if (kind.equals("bookmark") || kind.equals("target")) {
       a.menuRow(page,"trash","从课题移除","",() -> a.sheet("移除资料？",
           title(row)+"\n开启同步后，移除操作也会同步到其他设备。","确认移除",() -> change(s -> {
@@ -356,7 +453,7 @@ final class ResearchPanel extends ScrollView {
     a.block(form,a.action("保存课题",true,() -> {
       String name = field.getText().toString().trim();
       if (name.isEmpty() || name.length()>60) {a.toast("请输入 1 至 60 字的课题名"); return;}
-      change(s -> s.project(name));
+      change(s -> s.createProject(name));
     }),16);
   }
 

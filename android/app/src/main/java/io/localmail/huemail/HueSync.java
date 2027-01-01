@@ -256,10 +256,23 @@ final class HueSync {
   }
 
   String project(String name) throws Exception {
+    return project(name, false);
+  }
+
+  String createProject(String name) throws Exception {
+    return project(name, true);
+  }
+
+  private String project(String name, boolean explicit) throws Exception {
     String p = Normalizer.normalize(name.trim(), Normalizer.Form.NFC);
-    if (p.isEmpty() || p.length()>60 || p.indexOf(0)>=0) throw new IllegalArgumentException("请输入 1 至 60 字的课题名");
+    if (p.isEmpty() || p.length() > 60 || p.indexOf(0) >= 0)
+      throw new IllegalArgumentException("请输入 1 至 60 字的课题名");
     String id = stable(account, "project", p);
-    if (!records.has("project:" + id)) put("project", id, new JSONObject().put("project", p));
+    JSONObject record = records.optJSONObject("project:" + id);
+    if (record != null && record.isNull("data") && !explicit)
+      throw new IllegalArgumentException("课题已移除，请新建或选择其他课题");
+    if (record == null || record.isNull("data"))
+      put("project", id, new JSONObject().put("project", p));
     return p;
   }
 
@@ -313,6 +326,20 @@ final class HueSync {
     put("bookmark", stable(account,"bookmark",p,doi), new JSONObject()
         .put("project",p).put("title",title.trim()).put("doi",doi)
         .put("paperId",doi).put("landingUrl",url));
+    return p;
+  }
+
+  String bookmarkResult(String name, JSONObject paper) throws Exception {
+    String doi = paper.getString("doi"), id = paper.getString("id");
+    String url = paper.getString("landingUrl"), title = paper.getString("title").trim();
+    if (!id.matches("W\\d+|arxiv:[a-zA-Z0-9.\\-/]+") || id.length() > 200 ||
+        !url.startsWith("https://") || url.length() > 2048 || url.matches("(?s).*\\s.*") ||
+        title.isEmpty() || title.length() > 1000 || doi.length() > 300)
+      throw new IllegalArgumentException("无效论文");
+    String p = project(name);
+    put("bookmark", stable(account, "bookmark", p, doi.isEmpty() ? id : doi),
+        new JSONObject().put("project", p).put("title", title).put("doi", doi)
+            .put("paperId", id).put("landingUrl", url));
     return p;
   }
 
